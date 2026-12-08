@@ -851,6 +851,46 @@
     }
 
     .tx-main { min-width: 0; flex: 1; }
+    .acc-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .acc-arrow {
+      display: inline-block;
+      transition: transform 0.2s ease;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .acc-arrow.open { transform: rotate(180deg); }
+    .closed-list-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+    }
+    .closed-list-card .tx-item {
+      border: none;
+      border-radius: 0;
+    }
+    .closed-items {
+      border-top: 1px dashed var(--border);
+      padding: 9px 13px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 13px;
+    }
+    .closed-item-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .closed-item-row .who { color: var(--muted); font-size: 11px; white-space: nowrap; }
     .tx-main > div { overflow-wrap: anywhere; }
     .tx-right {
       display: flex;
@@ -1282,8 +1322,9 @@
           <div class="list-tabs" id="shoppingListTabs"></div>
           <div id="activeListContainer"></div>
 
-          <div class="section-header" style="margin-top:6px;">
-            <span class="section-title" style="color:var(--muted);">Закриті списки та чеки</span>
+          <div class="section-header acc-header" style="margin-top:6px;" onclick="toggleClosedArchive()">
+            <span class="section-title" style="color:var(--muted);" id="closedArchiveTitle">Закриті списки та чеки</span>
+            <span class="acc-arrow" id="closedArchiveArrow">▼</span>
           </div>
           <div style="display:flex; flex-direction:column; gap:10px;" id="closedListsContainer"></div>
         </section>
@@ -1596,7 +1637,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.3.1";
+    const APP_VERSION = "1.3.2";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -2860,7 +2901,9 @@
     async function deleteShoppingList(listId) {
       const list = roomData.shoppingLists.find(l => l.id === listId);
       if (!list) return;
-      const expIdx = list.closed ? findListExpenseIndex(list) : -1;
+      // Витрату шукаємо в будь-якому стані списку (і для знову відкритого після закриття)
+      const everClosed = list.closed || !!list.closedAt || Number(list.totalAmount) > 0;
+      const expIdx = everClosed ? findListExpenseIndex(list) : -1;
       const linkedTx = expIdx !== -1 ? roomData.transactions[expIdx] : null;
       const canRemoveTx = linkedTx && canDeleteTransaction(linkedTx);
       let question = `Видалити список «${list.name}»?`;
@@ -3442,6 +3485,29 @@
       renderCoupons();
     }
 
+    // Розгортання/згортання (стан запам'ятовується на цьому пристрої)
+    let closedArchiveOpen = localStorage.getItem("mf_closed_archive_open") === "1";
+    let doneItemsOpen = localStorage.getItem("mf_done_items_open") === "1";
+    const expandedClosedLists = new Set();
+
+    function toggleClosedArchive() {
+      closedArchiveOpen = !closedArchiveOpen;
+      localStorage.setItem("mf_closed_archive_open", closedArchiveOpen ? "1" : "0");
+      renderShopping();
+    }
+
+    function toggleDoneItems() {
+      doneItemsOpen = !doneItemsOpen;
+      localStorage.setItem("mf_done_items_open", doneItemsOpen ? "1" : "0");
+      renderShopping();
+    }
+
+    function toggleClosedListItems(listId) {
+      if (expandedClosedLists.has(listId)) expandedClosedLists.delete(listId);
+      else expandedClosedLists.add(listId);
+      renderShopping();
+    }
+
     function renderShopping() {
       const openLists = roomData.shoppingLists.filter(l => !l.closed);
       const closedLists = roomData.shoppingLists.filter(l => l.closed);
@@ -3504,7 +3570,12 @@
                 </div>
               `).join("")}
 
-              ${done.map(item => `
+              ${done.length ? `
+                <div class="acc-header" style="padding:6px 2px 2px; font-size:12px; font-weight:750; color:var(--muted);" onclick="toggleDoneItems()">
+                  <span>✓ Куплено (${done.length})</span>
+                  <span class="acc-arrow ${doneItemsOpen ? "open" : ""}">▼</span>
+                </div>` : ""}
+              ${(doneItemsOpen ? done : []).map(item => `
                 <div class="shop-item done" onclick="toggleListItem(${activeList.id}, ${item.id})">
                   <div class="shop-left">
                     <div class="checkbox">✓</div>
@@ -3527,35 +3598,49 @@
         `;
       }
 
-      document.getElementById("closedListsContainer").innerHTML = closedLists.length
+      document.getElementById("closedArchiveTitle").textContent = `Закриті списки та чеки (${closedLists.length})`;
+      document.getElementById("closedArchiveArrow").classList.toggle("open", closedArchiveOpen);
+      const closedContainer = document.getElementById("closedListsContainer");
+      closedContainer.style.display = closedArchiveOpen ? "flex" : "none";
+
+      closedContainer.innerHTML = closedLists.length
         ? closedLists.map(l => {
           const hasPhoto = Boolean(l.hasReceipt);
+          const items = Array.isArray(l.items) ? l.items : [];
+          const expanded = expandedClosedLists.has(l.id);
           return `
-            <div class="tx-item">
-              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
-                ${hasPhoto ? `
-                  <button class="icon-btn receipt-btn" title="Відкрити фото чека" onclick="openReceiptViewer(${l.id})">
-                    🧾
-                  </button>
-                ` : ""}
-                <div style="min-width:0;">
-                  <div style="font-weight:750; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${l.name}</div>
-                  <div style="font-size:11px; color:var(--muted);">
-                    Закрив(ла): ${l.closedBy || ""} • ${l.closedAt || ""}
-                    ${l.totalAmount > 0 ? ` • <strong>${l.totalAmount.toLocaleString("uk-UA")} грн</strong>${l.expenseDeleted ? " (видалено з бюджету)" : ""}` : ""}
-                    ${l.receiptExpired ? ` • <em>фото видалено (7 днів)</em>` : ""}
+            <div class="closed-list-card">
+              <div class="tx-item">
+                <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1; cursor:pointer;" onclick="toggleClosedListItems(${l.id})">
+                  <span class="acc-arrow ${expanded ? "open" : ""}">▼</span>
+                  <div style="min-width:0;">
+                    <div style="font-weight:750; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(l.name)}</div>
+                    <div style="font-size:11px; color:var(--muted);">
+                      ${items.length} ${items.length === 1 ? "товар" : (items.length >= 2 && items.length <= 4 ? "товари" : "товарів")} • Закрив(ла): ${escapeHtml(l.closedBy || "")} • ${escapeHtml(l.closedAt || "")}
+                      ${l.totalAmount > 0 ? ` • <strong>${Number(l.totalAmount).toLocaleString("uk-UA")} грн</strong>${l.expenseDeleted ? " (видалено з бюджету)" : ""}` : ""}
+                      ${l.receiptExpired ? ` • <em>фото видалено (7 днів)</em>` : ""}
+                    </div>
                   </div>
                 </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  ${hasPhoto ? `<button class="icon-btn receipt-btn" title="Відкрити фото чека" onclick="openReceiptViewer(${l.id})">🧾</button>` : ""}
+                  ${canEditClosedList(l) ? `<button class="icon-btn" title="Редагувати чек" onclick="openEditReceiptModal(${l.id})">✏️</button>` : ""}
+                  <button class="icon-btn danger" title="Видалити з архіву" onclick="deleteShoppingList(${l.id})">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                      <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                    </svg>
+                  </button>
+                </div>
               </div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                ${hasPhoto ? `<button class="btn btn-soft" style="padding:7px 10px; font-size:12px;" onclick="openReceiptViewer(${l.id})">Чек</button>` : ""}
-                ${canEditClosedList(l) ? `<button class="icon-btn" title="Редагувати чек" onclick="openEditReceiptModal(${l.id})">✏️</button>` : ""}
-                <button class="icon-btn danger" title="Видалити з архіву" onclick="deleteShoppingList(${l.id})">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-                  </svg>
-                </button>
-              </div>
+              ${expanded ? `
+                <div class="closed-items">
+                  ${items.length ? items.map(it => `
+                    <div class="closed-item-row">
+                      <span>${it.done ? "✅" : "▫️"} ${escapeHtml(it.name)}</span>
+                      <span class="who">${it.done ? `купив(ла): ${escapeHtml(it.doneBy || "")}` : "не куплено"}</span>
+                    </div>
+                  `).join("") : `<div style="color:var(--muted);">У списку не було товарів</div>`}
+                </div>` : ""}
             </div>
           `;
         }).join("")
