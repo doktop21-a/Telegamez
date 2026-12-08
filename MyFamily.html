@@ -1458,10 +1458,11 @@
     <div class="modal-backdrop" id="inviteLinkModal">
       <div class="modal-card">
         <div class="section-header">
-          <span class="section-title">Скопіювати запрошення</span>
+          <span class="section-title">Запрошення в сім'ю</span>
           <button class="icon-btn" onclick="closeModal('inviteLinkModal')">✕</button>
         </div>
-        <div class="section-sub">Оберіть, яке посилання вставити в запрошення.</div>
+        <div class="section-sub">Надішліть запрошення в чат або скопіюйте потрібне посилання.</div>
+        <button class="btn btn-green btn-full" onclick="sendInviteToChat()">💬 Надіслати в чат</button>
         <button class="btn btn-primary btn-full" onclick="copyInviteAs('telegram')">📱 Telegram-посилання</button>
         <div class="section-sub" id="inviteTgLinkPreview" style="word-break:break-all; font-size:11px; margin-top:-6px;"></div>
         <button class="btn btn-soft btn-full" onclick="copyInviteAs('web')">🌐 Посилання на сайт</button>
@@ -1513,7 +1514,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.2";
+    const APP_VERSION = "1.2.1";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -3243,6 +3244,27 @@
     function buildTelegramInviteLink() {
       if (!session || !session.roomCode) return "https://t.me/AppsBySTIGLY_BOT/app1";
       return `https://t.me/AppsBySTIGLY_BOT/app1?startapp=${encodeURIComponent(session.roomCode)}`;
+    }
+
+    // «Надіслати в чат»: у Telegram — вибір чату, поза Telegram — системне «Поділитися»
+    async function sendInviteToChat() {
+      if (!session || !session.roomCode) return;
+      closeModal("inviteLinkModal");
+      if (tg && tg.initData) {
+        inviteViaTelegram();
+        return;
+      }
+      const inviteUrl = buildTelegramInviteLink();
+      const inviteText = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»! Код кімнати: ${session.roomCode}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "Моя сім'я", text: inviteText, url: inviteUrl });
+          return;
+        } catch (e) {
+          if (e && e.name === "AbortError") return;
+        }
+      }
+      inviteViaTelegram();
     }
 
     function inviteViaTelegram() {
