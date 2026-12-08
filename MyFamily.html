@@ -1660,7 +1660,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.4.1";
+    const APP_VERSION = "1.4.2";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -1945,6 +1945,38 @@
     let adsgramController = null;
     let adShowing = false;
 
+    // AdsGram при помилках сам показує англомовне вікно (через Telegram popup/alert).
+    // Перехоплюємо лише повідомлення від AdsGram: у консоль, а людині — наш дружній текст.
+    let adsgramAlertsMuted = false;
+    function isAdsgramMessage(x) {
+      const t = typeof x === "string" ? x : (x ? `${x.title || ""} ${x.message || ""}` : "");
+      return /adsgram/i.test(t);
+    }
+    function muteAdsgramAlerts() {
+      if (adsgramAlertsMuted) return;
+      adsgramAlertsMuted = true;
+      const swallow = (msg, cb) => {
+        console.warn("AdsGram:", typeof msg === "string" ? msg : JSON.stringify(msg));
+        showToast("Реклама поки недоступна. Дякуємо, що хочете допомогти! 💛");
+        if (typeof cb === "function") { try { cb(); } catch (_) {} }
+      };
+      const origAlert = window.alert ? window.alert.bind(window) : null;
+      window.alert = function (msg) {
+        if (isAdsgramMessage(msg)) return swallow(msg);
+        return origAlert ? origAlert(msg) : undefined;
+      };
+      if (tg) {
+        ["showPopup", "showAlert"].forEach(fn => {
+          if (typeof tg[fn] !== "function") return;
+          const orig = tg[fn].bind(tg);
+          tg[fn] = function (params, cb) {
+            if (isAdsgramMessage(params)) return swallow(params, cb);
+            return orig(params, cb);
+          };
+        });
+      }
+    }
+
     function loadAdsgramSdk() {
       if (window.Adsgram) return Promise.resolve();
       if (adsgramSdkPromise) return adsgramSdkPromise;
@@ -1973,21 +2005,23 @@
       adShowing = true;
       if (btn) { btn.disabled = true; btn.textContent = "Завантажуємо рекламу..."; }
       try {
+        muteAdsgramAlerts();
         await loadAdsgramSdk();
         if (!adsgramController) {
           adsgramController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
           // Власні повідомлення замість стандартних alert від AdsGram
-          ["onBannerNotFound", "onNonStopShow", "onTooLongSession"].forEach(ev => {
+          ["onBannerNotFound", "onNonStopShow", "onTooLongSession", "onError"].forEach(ev => {
             try { adsgramController.addEventListener(ev, () => {}); } catch (_) {}
           });
         }
         const result = await adsgramController.show();
         showToast(result && result.done ? "Дякуємо за підтримку! 💛" : "Дякуємо, що зазирнули! 💛");
       } catch (e) {
+        console.warn("AdsGram show:", e);
         if (e && e.error === false) {
           showToast("Дякуємо, що зазирнули! 💛");
         } else {
-          showToast("Зараз реклами немає, спробуйте трохи пізніше. Дякуємо! 💛");
+          showToast("Реклама поки недоступна. Дякуємо, що хочете допомогти! 💛");
         }
       } finally {
         adShowing = false;
