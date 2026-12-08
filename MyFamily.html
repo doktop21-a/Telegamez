@@ -1661,6 +1661,10 @@
       document.getElementById("onboardingScreen").classList.add("hidden");
       document.getElementById("mainShell").style.display = "none";
       document.getElementById("bottomNav").classList.add("hidden");
+      // Service worker потрібен Chrome на Android для кнопки встановлення (файл MyFamily-sw.js поруч)
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("MyFamily-sw.js", { scope: "./MyFamily.html" }).catch((e) => console.warn("SW register error:", e));
+      }
       const screen = document.getElementById("launcherScreen");
       screen.classList.add("open");
       document.getElementById("launcherLogo").src = APP_LOGO_JPG;
