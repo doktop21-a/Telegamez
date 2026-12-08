@@ -18,7 +18,8 @@
       }
       try {
         const params = new URLSearchParams(window.location.search);
-        const isLauncher = params.get("launcher") === "1";
+        // launcher=1 — сторінка встановлення; pwa=1 — запуск встановленого додатка
+        const isLauncher = params.get("launcher") === "1" || params.get("pwa") === "1";
         // Одразу ставимо логотип (iOS бере apple-touch-icon у момент «На екран „Додому“»)
         const touchIcon = addTag("link", { rel: "apple-touch-icon", href: APP_LOGO_JPG });
         const favIcon = addTag("link", { rel: "icon", type: "image/jpeg", href: APP_LOGO_JPG });
@@ -47,9 +48,10 @@
 
           const base = window.location.origin + window.location.pathname;
           const room = (params.get("room") || "").trim().toUpperCase();
-          const startUrl = `${base}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}`;
+          const member = (params.get("member") || "").trim();
+          const startUrl = `${base}?pwa=1${room ? `&room=${encodeURIComponent(room)}` : ""}${member ? `&member=${encodeURIComponent(member)}` : ""}`;
           const manifest = {
-            id: `${base}?launcher=1`,
+            id: `${base}?pwa=1`,
             name: "Моя сім'я",
             short_name: "Моя сім'я",
             start_url: startUrl,
@@ -1388,7 +1390,7 @@
           </div>
           <div class="card" id="homeScreenCard" style="padding:14px; display:flex; flex-direction:column; gap:8px; margin-top:12px;">
             <div style="font-weight:750; font-size:14px;">📲 Додаток на телефоні</div>
-            <div class="section-sub" id="homeScreenHint">Іконка «Моя сім'я» на екрані телефона, яка одразу відкриває вашу сім'ю в Telegram.</div>
+            <div class="section-sub" id="homeScreenHint">Окремий додаток «Моя сім'я» на телефоні: відкривається одразу у вашій сім'ї.</div>
             <button class="btn btn-primary btn-full" id="homeScreenBtn" onclick="addAppToHomeScreen()">Встановити як додаток</button>
           </div>
           <div class="section-sub" id="profileAppVersion" style="text-align:center; font-size:11px; margin-top:8px;"></div>
@@ -1511,7 +1513,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.1.5";
+    const APP_VERSION = "1.2";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -1570,13 +1572,13 @@
       if (!btn || !hint) return;
       const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
       if (homeScreenStatus === "added" || standalone) {
-        btn.textContent = "✅ Вже на екрані «Додому»";
-        hint.textContent = "Іконка «Моя сім'я» вже є на екрані вашого телефона.";
+        btn.textContent = "✅ Додаток уже встановлено";
+        hint.textContent = "Ви зараз у встановленому додатку «Моя сім'я».";
         btn.classList.remove("btn-primary");
         btn.classList.add("btn-soft");
       } else {
         btn.textContent = "Встановити як додаток";
-        hint.textContent = "Іконка «Моя сім'я» на екрані телефона, яка одразу відкриває вашу сім'ю в Telegram.";
+        hint.textContent = "Окремий додаток «Моя сім'я» на телефоні: відкривається одразу у вашій сім'ї.";
         btn.classList.add("btn-primary");
         btn.classList.remove("btn-soft");
       }
@@ -1636,10 +1638,16 @@
       const base = window.location.origin + window.location.pathname;
       const room = session && session.roomCode ? session.roomCode : "";
       // v=версія: нова адреса для кожної версії, щоб браузер не показав стару сторінку з кешу
-      return `${base}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}&setup=1&v=${encodeURIComponent(APP_VERSION)}`;
+      const member = session && session.userId ? session.userId : "";
+      return `${base}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}${member ? `&member=${encodeURIComponent(member)}` : ""}&setup=1&v=${encodeURIComponent(APP_VERSION)}`;
     }
 
     function addAppToHomeScreen() {
+      const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+      if (standalone) {
+        showToast("Ви вже у встановленому додатку ✅");
+        return;
+      }
       const url = buildLauncherSetupUrl();
       if (tg && tg.initData && typeof tg.openLink === "function") {
         // Відкриваємо сайт у звичайному браузері телефона (Safari / Chrome)
@@ -1653,62 +1661,88 @@
       window.location.href = url;
     }
 
-    // Повертає true, якщо сторінку відкрито як лаунчер (?launcher=1) і застосунок не треба запускати
-    function handleLauncherMode() {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("launcher") !== "1") return false;
-
-      const room = (params.get("room") || "").trim().toUpperCase();
-      const links = buildTgAppLinks(room);
-      const isSetup = params.get("setup") === "1";
-
-      document.getElementById("onboardingScreen").classList.add("hidden");
-      document.getElementById("mainShell").style.display = "none";
-      document.getElementById("bottomNav").classList.add("hidden");
+    function registerAppServiceWorker() {
       // Service worker потрібен Chrome на Android для кнопки встановлення (файл MyFamily-sw.js поруч)
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("MyFamily-sw.js", { scope: "./MyFamily.html" }).catch((e) => console.warn("SW register error:", e));
       }
+    }
+
+    function buildPwaStartPath(room, member) {
+      return `${window.location.pathname}?pwa=1${room ? `&room=${encodeURIComponent(room)}` : ""}${member ? `&member=${encodeURIComponent(member)}` : ""}`;
+    }
+
+    // Встановлений додаток (?pwa=1&room=КОД&member=ID): одразу входимо в свою сім'ю
+    function applyPwaSession() {
+      const params = new URLSearchParams(window.location.search);
+      const isPwa = params.get("pwa") === "1" || params.get("launcher") === "1";
+      if (!isPwa) return;
+      registerAppServiceWorker();
+      const room = (params.get("room") || "").trim().toUpperCase();
+      const member = (params.get("member") || "").trim();
+      if (room && member && (!session || session.roomCode !== room || session.userId !== member)) {
+        session = { roomCode: room, userId: member, userName: (session && session.userId === member && session.userName) || "", userAvatar: (session && session.userId === member && session.userAvatar) || "👨🏻" };
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (_) {}
+      }
+    }
+
+    // Повертає true, якщо відкрито сторінку встановлення (?launcher=1&setup=1) і застосунок не треба запускати
+    function handleLauncherMode() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("launcher") !== "1" || params.get("setup") !== "1") return false;
+
+      const room = (params.get("room") || "").trim().toUpperCase();
+      const member = (params.get("member") || "").trim();
+      registerAppServiceWorker();
+
+      document.getElementById("onboardingScreen").classList.add("hidden");
+      document.getElementById("mainShell").style.display = "none";
+      document.getElementById("bottomNav").classList.add("hidden");
       const screen = document.getElementById("launcherScreen");
       screen.classList.add("open");
       document.getElementById("launcherLogo").src = APP_LOGO_JPG;
+
+      // Адреса, яку збереже іконка (iPhone бере поточну адресу сторінки)
+      const startPath = buildPwaStartPath(room, member);
+      try { history.replaceState(null, "", startPath); } catch (_) {}
+
       const openBtn = document.getElementById("launcherOpenBtn");
-      openBtn.href = links.deep;
-      openBtn.onclick = (e) => {
-        e.preventDefault();
-        openTgApp(links, true);
-      };
+      openBtn.href = startPath;
+      openBtn.onclick = null;
+      openBtn.textContent = "Відкрити без встановлення";
 
-      const sub = document.getElementById("launcherSub");
-      const stepsEl = document.getElementById("launcherSteps");
-
-      if (!isSetup) {
-        // Запуск з іконки на екрані «Додому» → одразу в Telegram
-        const splash = document.getElementById("splashScreen");
-        if (splash) splash.classList.add("hide");
-        sub.textContent = "Відкриваємо «Моя сім'я» в Telegram… Якщо Telegram не відкрився сам, натисніть кнопку нижче.";
-        stepsEl.innerHTML = "";
-        openBtn.textContent = "Відкрити в Telegram";
-        openBtn.classList.remove("btn-soft");
-        openBtn.classList.add("btn-primary");
-        openBtn.style.padding = "16px";
-        openBtn.style.fontSize = "16px";
-        openTgApp(links, false);
-        return true;
-      }
-
-      // Режим налаштування: прибираємо setup=1, щоб іконка зберегла адресу запуску
-      try {
-        const clean = `${window.location.pathname}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}`;
-        history.replaceState(null, "", clean);
-      } catch (_) {}
-
-      sub.textContent = "Встановіть «Моя сім'я» на телефон: іконка відкриватиме вашу сім'ю в Telegram одним дотиком.";
-      stepsEl.innerHTML = "";
+      document.getElementById("launcherSub").textContent =
+        "Встановіть «Моя сім'я» як окремий додаток: він відкриватиметься одразу у вашій сім'ї, без Telegram.";
+      document.getElementById("launcherSteps").innerHTML = "";
       document.getElementById("launcherInstallBtn").style.display = "";
-      openBtn.textContent = "Відкрити в Telegram";
       return true;
     }
+
+    // Автооновлення: якщо на сайті вже нова версія, а браузер показав стару з кешу — перезавантажуємо
+    let lastVersionCheckAt = 0;
+    async function checkForNewVersion() {
+      if (Date.now() - lastVersionCheckAt < 60 * 1000) return;
+      lastVersionCheckAt = Date.now();
+      if (!/^https?:$/.test(window.location.protocol)) return;
+      try {
+        const res = await fetch(`${window.location.origin}${window.location.pathname}?vcheck=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const html = await res.text();
+        const m = html.match(/const APP_VERSION = "([^"]+)"/);
+        if (!m || m[1] === APP_VERSION) return;
+        const guardKey = `mf_reloaded_to_${m[1]}`;
+        if (sessionStorage.getItem(guardKey)) return;
+        sessionStorage.setItem(guardKey, "1");
+        const params = new URLSearchParams(window.location.search);
+        params.set("v", m[1]);
+        window.location.replace(`${window.location.pathname}?${params.toString()}${window.location.hash || ""}`);
+      } catch (e) {
+        console.warn("Version check failed:", e);
+      }
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkForNewVersion();
+    });
 
     // Кнопка «Встановити як додаток» на сторінці встановлення
     async function launcherInstall() {
@@ -3198,7 +3232,9 @@
     }
 
     // Boot
+    setTimeout(checkForNewVersion, 1500);
     if (!handleLauncherMode()) {
+      applyPwaSession();
       detectInviteRoom();
       if (session && session.roomCode) {
         startAppSession();
