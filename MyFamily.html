@@ -136,6 +136,68 @@
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
     }
 
+    /* Splash screen */
+    .splash {
+      position: fixed;
+      inset: 0;
+      z-index: 20000;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .splash.hide {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .splash-icon {
+      width: 84px;
+      height: 84px;
+      border-radius: 26px;
+      background: var(--peach);
+      display: grid;
+      place-items: center;
+      font-size: 44px;
+      animation: splashPulse 1.2s ease-in-out infinite;
+    }
+    .splash-title {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+    }
+    .splash-version {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    @keyframes splashPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .channel-btn {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: inherit;
+      font-family: inherit;
+    }
+
     /* Topbar */
     .topbar {
       position: sticky;
@@ -909,6 +971,12 @@
   </style>
 </head>
 <body>
+  <!-- SPLASH SCREEN -->
+  <div class="splash" id="splashScreen">
+    <div class="splash-icon">🏡</div>
+    <div class="splash-title">Моя сім'я</div>
+    <div class="splash-version" id="splashVersion">версія …</div>
+  </div>
   <div class="app">
     <div class="toast" id="toast"></div>
 
@@ -960,6 +1028,10 @@
           <span id="headerFamilyTitle" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Моя сім'я</span>
         </div>
         <div class="top-actions">
+          <button class="channel-btn" onclick="openTelegramChannel()" title="Наш Telegram-канал">
+            <span>✈️</span>
+            <span>Канал</span>
+          </button>
           <button class="user-pill" onclick="switchTab('profile')" title="Налаштування профілю">
             <span class="mini-avatar" id="headerUserAvatar">👨🏻</span>
             <span id="currentUserLabel">Ви</span>
@@ -1210,6 +1282,7 @@
 
             <button class="btn btn-primary btn-full" onclick="saveProfileSettings()">Зберегти налаштування</button>
           </div>
+          <div class="section-sub" id="profileAppVersion" style="text-align:center; font-size:11px; margin-top:8px;"></div>
 
           <div class="card" style="display:flex; flex-direction:column; gap:10px;">
             <div style="font-weight:750; font-size:14px;">Керування сеансом</div>
@@ -1316,6 +1389,43 @@
   </div>
 
   <script>
+    // Версія застосунку: показується на сплеш-заставці (і в профілі)
+    const APP_VERSION = "1.3.0";
+    // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
+    const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
+
+    (function initSplash() {
+      const verEl = document.getElementById("splashVersion");
+      if (verEl) verEl.textContent = `версія ${APP_VERSION}`;
+      const shownAt = Date.now();
+      const hideSplash = () => {
+        const el = document.getElementById("splashScreen");
+        if (!el || el.classList.contains("hide")) return;
+        const wait = Math.max(0, 1200 - (Date.now() - shownAt));
+        setTimeout(() => {
+          el.classList.add("hide");
+          setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 400);
+        }, wait);
+      };
+      if (document.readyState === "complete") hideSplash();
+      else window.addEventListener("load", hideSplash);
+      setTimeout(hideSplash, 4000); // запобіжник, якщо щось довго вантажиться
+    })();
+
+    function openTelegramChannel() {
+      if (!TG_CHANNEL_URL) {
+        showToast("Канал скоро з'явиться 📢");
+        return;
+      }
+      if (tg && typeof tg.openTelegramLink === "function" && /^https:\/\/t\.me\//i.test(TG_CHANNEL_URL)) {
+        tg.openTelegramLink(TG_CHANNEL_URL);
+      } else if (tg && typeof tg.openLink === "function") {
+        tg.openLink(TG_CHANNEL_URL);
+      } else {
+        window.open(TG_CHANNEL_URL, "_blank");
+      }
+    }
+
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
@@ -1810,6 +1920,8 @@
         : "Відкрийте через Telegram для push-сповіщень";
       document.getElementById("profileNameInput").value = session.userName;
       renderRoleLabel();
+      const verLabel = document.getElementById("profileAppVersion");
+      if (verLabel) verLabel.textContent = `«Моя сім'я» · версія ${APP_VERSION}`;
 
       document.getElementById("avatarPicker").innerHTML = AVATAR_CHOICES.map(av => `
         <button type="button" class="avatar-option ${av === draftAvatar ? "selected" : ""}" onclick="selectDraftAvatar('${av}')">
