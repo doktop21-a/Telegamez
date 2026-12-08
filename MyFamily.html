@@ -184,18 +184,11 @@
     }
 
     .channel-btn {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      padding: 6px 10px;
-      border-radius: 999px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
       color: inherit;
       font-family: inherit;
+    }
+    .channel-btn .channel-icon {
+      background: #E3F4FD;
     }
 
     /* Topbar */
@@ -1028,11 +1021,11 @@
           <span id="headerFamilyTitle" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Моя сім'я</span>
         </div>
         <div class="top-actions">
-          <button class="channel-btn" onclick="openTelegramChannel()" title="Наш Telegram-канал">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button class="user-pill channel-btn" onclick="openTelegramChannel()" title="Наш Telegram-канал">
+            <span class="mini-avatar channel-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2AABEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M22 2L11 13"/>
               <path d="M22 2L15 22L11 13L2 9L22 2Z" fill="#E3F4FD"/>
-            </svg>
+            </svg></span>
             <span>Канал</span>
           </button>
           <button class="user-pill" onclick="switchTab('profile')" title="Налаштування профілю">
