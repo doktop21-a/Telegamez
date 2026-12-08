@@ -75,6 +75,7 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <style>
     :root {
       --bg: #FAF5F0;
@@ -1658,7 +1659,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.3.3";
+    const APP_VERSION = "1.4";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -2025,6 +2026,43 @@
       console.error("Firebase init error:", e);
     }
 
+    // ===== Безшумний анонімний вхід (для правил безпеки бази) =====
+    // Кожен пристрій отримує анонімний uid. Доступ до сім'ї: запис MyFamilyApp/roomAuth/{КОД}/{uid}.
+    // Якщо анонімний вхід ще не ввімкнено в консолі Firebase — застосунок просто працює як раніше.
+    let authUid = null;
+    const authReady = new Promise((resolve) => {
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(authUid); } };
+      setTimeout(finish, 6000);
+      try {
+        if (!firebase.auth) { finish(); return; }
+        const auth = firebase.auth();
+        auth.onAuthStateChanged((user) => {
+          if (user) { authUid = user.uid; finish(); }
+        });
+        auth.signInAnonymously().catch((e) => {
+          console.warn("Anonymous auth unavailable:", e && e.code);
+          finish();
+        });
+      } catch (e) {
+        console.warn("Auth init error:", e);
+        finish();
+      }
+    });
+
+    async function ensureRoomAuth(roomCode, memberId) {
+      await authReady;
+      if (!authUid || !db || !roomCode) return;
+      try {
+        await db.ref(`MyFamilyApp/roomAuth/${roomCode}/${authUid}`).set({
+          memberId: memberId || null,
+          at: Date.now()
+        });
+      } catch (e) {
+        console.warn("roomAuth write failed:", e && e.message);
+      }
+    }
+
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
     const AVATAR_CHOICES = ["👨🏻", "👩🏻", "🧔🏻", "👱🏻‍♀️", "🧑🏻", "🐱", "🦊", "🐻"];
     const SESSION_KEY = "my_family_session_v3";
@@ -2193,6 +2231,7 @@
       };
 
       try {
+        await ensureRoomAuth(roomCode, userId);
         await db.ref(`MyFamilyApp/rooms/${roomCode}`).set(sanitizeForFirebase(initialRoom));
         session = { roomCode, userId, userName: name, userAvatar: avatar };
         localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -2221,6 +2260,7 @@
       }
 
       try {
+        await ensureRoomAuth(roomCode, null);
         const snap = await db.ref(`MyFamilyApp/rooms/${roomCode}`).once("value");
         if (!snap.exists()) {
           showToast("Кімнату з таким кодом не знайдено");
@@ -2336,7 +2376,19 @@
       return mutated;
     }
 
-    function startAppSession() {
+    let appSessionToken = 0;
+    async function startAppSession() {
+      if (!session || !session.roomCode) return;
+      const token = ++appSessionToken;
+      document.getElementById("onboardingScreen").classList.add("hidden");
+      document.getElementById("mainShell").style.display = "flex";
+      document.getElementById("bottomNav").classList.remove("hidden");
+      await ensureRoomAuth(session.roomCode, session.userId);
+      if (token !== appSessionToken || !session) return;
+      startAppSessionNow();
+    }
+
+    function startAppSessionNow() {
       if (!session || !session.roomCode) return;
       document.getElementById("onboardingScreen").classList.add("hidden");
       document.getElementById("mainShell").style.display = "flex";
@@ -2383,6 +2435,8 @@
           transactions: Array.isArray(val.transactions) ? val.transactions : [],
           coupons: Array.isArray(val.coupons) ? val.coupons : []
         };
+        // Знімок сирого стану сервера — база для злиття змін (див. syncRoom)
+        lastServerBase = sanitizeForFirebase(val);
 
         // Keep Telegram ID attached to current member whenever opened inside Telegram
         const liveTgId = getCurrentTelegramId();
@@ -2422,6 +2476,82 @@
       });
     }
 
+    // ===== Злиття змін без втрат =====
+    // Замість перезапису всієї кімнати: беремо свіжі дані з сервера й накладаємо лише те,
+    // що змінилося на цьому пристрої відносно останнього отриманого стану (3-стороннє злиття).
+    // Масиви з id (списки, товари, витрати, купони, стрічка) зливаються поелементно.
+    let lastServerBase = null;
+
+    // Firebase не зберігає порожні масиви/об'єкти, тому [] / {} / undefined вважаємо тим самим, що null
+    function canonJson(x) {
+      return JSON.stringify(x === undefined ? null : x, (_, v) => {
+        if (Array.isArray(v) && v.length === 0) return null;
+        if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 0) return null;
+        return v;
+      });
+    }
+    function sameJson(a, b) {
+      return canonJson(a) === canonJson(b);
+    }
+    function isPlainObj(x) {
+      return x !== null && typeof x === "object" && !Array.isArray(x);
+    }
+    function asArray(x) {
+      if (Array.isArray(x)) return x;
+      if (isPlainObj(x)) return Object.keys(x).sort((a, b) => Number(a) - Number(b)).map(k => x[k]).filter(v => v != null);
+      return [];
+    }
+    function isIdArray(a) {
+      return Array.isArray(a) && a.every(x => isPlainObj(x) && x.id !== undefined && x.id !== null);
+    }
+
+    function mergeIdArrays(base, local, remote) {
+      const key = (x) => String(x.id);
+      const bMap = new Map(base.filter(isPlainObj).map(x => [key(x), x]));
+      const lMap = new Map(local.map(x => [key(x), x]));
+      const rKeys = new Set(remote.filter(isPlainObj).map(key));
+      const deletedLocally = new Set([...bMap.keys()].filter(k => !lMap.has(k)));
+      const out = [];
+      remote.forEach(r => {
+        if (!isPlainObj(r)) return;
+        const k = key(r);
+        if (deletedLocally.has(k)) return;
+        if (lMap.has(k) && bMap.has(k)) {
+          const m = mergeRoomValues(bMap.get(k), lMap.get(k), r);
+          if (m !== undefined && m !== null) out.push(m);
+        } else {
+          out.push(r);
+        }
+      });
+      const added = local.filter(x => !bMap.has(key(x)) && !rKeys.has(key(x)));
+      const firstKnown = local.findIndex(x => bMap.has(key(x)));
+      const front = added.filter(x => firstKnown === -1 || local.indexOf(x) < firstKnown);
+      const back = added.filter(x => !front.includes(x));
+      return front.concat(out, back);
+    }
+
+    function mergeRoomValues(base, local, remote) {
+      if (sameJson(local, base)) return remote === undefined ? null : remote; // тут нічого не змінювали
+      if (sameJson(remote, base)) return local;                             // змінили лише тут
+      if (sameJson(local, remote)) return local;
+      // Змінили і тут, і на сервері
+      if (Array.isArray(local) && isIdArray(local)) {
+        const r = asArray(remote);
+        if (isIdArray(r)) return mergeIdArrays(asArray(base), local, r);
+        return local;
+      }
+      if (isPlainObj(local) && isPlainObj(remote)) {
+        const b = isPlainObj(base) ? base : {};
+        const out = {};
+        new Set([...Object.keys(remote), ...Object.keys(local), ...Object.keys(b)]).forEach(k => {
+          const v = mergeRoomValues(b[k], local[k], remote[k]);
+          if (v !== undefined && v !== null) out[k] = v;
+        });
+        return out;
+      }
+      return local === undefined ? null : local;
+    }
+
     async function syncRoom() {
       if (!roomRef || !roomData) return;
       // Захист від адміністративних змін не власником: учасника не можна видалити,
@@ -2444,7 +2574,14 @@
         });
       }
       try {
-        await roomRef.set(sanitizeForFirebase(roomData));
+        const local = sanitizeForFirebase(roomData);
+        const base = lastServerBase;
+        await roomRef.transaction((current) => {
+          if (current === null || current === undefined || !base) return local;
+          const merged = mergeRoomValues(base, local, current);
+          if (merged && Array.isArray(merged.feed) && merged.feed.length > 30) merged.feed = merged.feed.slice(0, 30);
+          return merged;
+        });
       } catch (e) {
         console.error("Sync error:", e);
         showToast("Помилка збереження в Firebase");
