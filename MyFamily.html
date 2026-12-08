@@ -1408,6 +1408,7 @@
           <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
             <div style="font-weight:750; font-size:14px;">Нова подія</div>
             <input type="text" id="eventTitleInput" placeholder="Назва (напр. День народження мами)" maxlength="60" />
+            <textarea id="eventDescInput" rows="3" maxlength="1000" placeholder="Опис (необов'язково): що, де, що взяти з собою..." style="width:100%; box-sizing:border-box; border:1px solid var(--border); background:var(--bg); border-radius:var(--radius-sm); padding:11px 12px; font:inherit; font-size:14px; color:var(--text); outline:none; resize:vertical;"></textarea>
             <div class="input-row">
               <div style="flex:1; min-width:0;">
                 <div class="section-sub" style="margin-bottom:4px; font-weight:600;">Дата</div>
@@ -2501,7 +2502,8 @@
             <div style="min-width:0;">
               <div class="event-title">${isPinned ? "📌 " : ""}${escapeHtml(ev.title)}</div>
               <div class="event-when">📅 ${escapeHtml(formatEventWhen(ev))} · ${escapeHtml(eventCountdown(ev))}</div>
-              <div class="event-when" style="font-weight:500;">Додав(ла): ${escapeHtml(ev.byName || "")}</div>
+              ${ev.desc ? `<div style="font-size:13px; line-height:1.45; margin-top:6px; white-space:pre-wrap; word-break:break-word;">${escapeHtml(ev.desc)}</div>` : ""}
+              <div class="event-when" style="font-weight:500; margin-top:4px;">Додав(ла): ${escapeHtml(ev.byName || "")}</div>
             </div>
           </div>
           <div class="event-actions">
@@ -2534,6 +2536,8 @@
       const dateEl = document.getElementById("eventDateInput");
       const timeEl = document.getElementById("eventTimeInput");
       const title = titleEl.value.trim();
+      const descEl = document.getElementById("eventDescInput");
+      const desc = descEl.value.trim().slice(0, 1000);
       const date = dateEl.value;
       const time = timeEl.value || "";
       if (!title) { showToast("Введіть назву події"); titleEl.focus(); return; }
@@ -2547,6 +2551,7 @@
       const ev = {
         id,
         title,
+        desc,
         date,
         time,
         hasPhoto: !!eventPhotoBase64,
@@ -2561,6 +2566,7 @@
         }
         await db.ref(`MyFamilyApp/events/${session.roomCode}/items/${id}`).set(ev);
         titleEl.value = "";
+        descEl.value = "";
         dateEl.value = "";
         timeEl.value = "";
         clearEventPhoto();
