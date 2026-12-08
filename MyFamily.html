@@ -4,6 +4,61 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Моя сім'я — Спільний простір</title>
+  <script>
+    // Іконка застосунку (малюється на canvas, щоб не додавати окремих файлів) та,
+    // для сторінки-лаунчера (?launcher=1), маніфест і мета-теги для іконки на екрані «Додому».
+    (function setupAppIconAndLauncherMeta() {
+      function makeIcon(size) {
+        const c = document.createElement("canvas");
+        c.width = size; c.height = size;
+        const x = c.getContext("2d");
+        x.fillStyle = "#FADFD2";
+        x.fillRect(0, 0, size, size);
+        x.textAlign = "center";
+        x.textBaseline = "middle";
+        x.font = `${Math.round(size * 0.62)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+        x.fillText("🏡", size / 2, size * 0.55);
+        return c.toDataURL("image/png");
+      }
+      function addTag(tag, attrs) {
+        const el = document.createElement(tag);
+        Object.keys(attrs).forEach(k => el.setAttribute(k, attrs[k]));
+        document.head.appendChild(el);
+      }
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const icon180 = makeIcon(180);
+        addTag("link", { rel: "apple-touch-icon", sizes: "180x180", href: icon180 });
+        addTag("link", { rel: "icon", type: "image/png", href: makeIcon(64) });
+        if (params.get("launcher") !== "1") return;
+
+        const base = window.location.origin + window.location.pathname;
+        const room = (params.get("room") || "").trim().toUpperCase();
+        const startUrl = `${base}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}`;
+        addTag("meta", { name: "apple-mobile-web-app-capable", content: "yes" });
+        addTag("meta", { name: "mobile-web-app-capable", content: "yes" });
+        addTag("meta", { name: "apple-mobile-web-app-title", content: "Моя сім'я" });
+        addTag("meta", { name: "apple-mobile-web-app-status-bar-style", content: "default" });
+        addTag("meta", { name: "theme-color", content: "#FAF5F0" });
+        const manifest = {
+          name: "Моя сім'я",
+          short_name: "Моя сім'я",
+          start_url: startUrl,
+          scope: base.replace(/[^/]*$/, ""),
+          display: "standalone",
+          background_color: "#FAF5F0",
+          theme_color: "#FAF5F0",
+          icons: [
+            { src: makeIcon(192), sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: makeIcon(512), sizes: "512x512", type: "image/png", purpose: "any" }
+          ]
+        };
+        addTag("link", { rel: "manifest", href: "data:application/manifest+json," + encodeURIComponent(JSON.stringify(manifest)) });
+      } catch (e) {
+        console.warn("App icon setup error:", e);
+      }
+    })();
+  </script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -181,6 +236,40 @@
     @keyframes splashPulse {
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.06); }
+    }
+
+    /* Launcher page (?launcher=1) */
+    .launcher-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 15000;
+      background: var(--bg);
+      overflow-y: auto;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px 30px;
+      gap: 14px;
+      text-align: center;
+    }
+    .launcher-screen.open {
+      display: flex;
+    }
+    .launcher-steps {
+      width: 100%;
+      max-width: 420px;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .launcher-step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
     }
 
     .channel-btn {
@@ -970,6 +1059,14 @@
     <div class="splash-title">Моя сім'я</div>
     <div class="splash-version" id="splashVersion">версія …</div>
   </div>
+  <!-- LAUNCHER SCREEN: іконка на екрані «Додому», що відкриває застосунок у Telegram -->
+  <div class="launcher-screen" id="launcherScreen">
+    <div class="splash-icon" style="animation:none;">🏡</div>
+    <div class="splash-title" id="launcherTitle">Моя сім'я</div>
+    <div class="section-sub" id="launcherSub" style="max-width:420px;"></div>
+    <div class="launcher-steps" id="launcherSteps"></div>
+    <a class="btn btn-primary btn-full" id="launcherOpenBtn" style="max-width:420px; text-decoration:none; box-sizing:border-box;" href="#">Відкрити «Моя сім'я» в Telegram</a>
+  </div>
   <div class="app">
     <div class="toast" id="toast"></div>
 
@@ -1280,7 +1377,7 @@
           </div>
           <div class="card" id="homeScreenCard" style="padding:14px; display:flex; flex-direction:column; gap:8px; margin-top:12px;">
             <div style="font-weight:750; font-size:14px;">📲 Іконка на екрані телефона</div>
-            <div class="section-sub" id="homeScreenHint">Відкривайте «Моя сім'я» одним дотиком, як звичайний застосунок.</div>
+            <div class="section-sub" id="homeScreenHint">Іконка «Моя сім'я» на екрані телефона, яка одразу відкриває застосунок у Telegram.</div>
             <button class="btn btn-primary btn-full" id="homeScreenBtn" onclick="addAppToHomeScreen()">Додати на екран «Додому»</button>
           </div>
           <div class="section-sub" id="profileAppVersion" style="text-align:center; font-size:11px; margin-top:8px;"></div>
@@ -1403,7 +1500,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.1.1";
+    const APP_VERSION = "1.2";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -1468,7 +1565,7 @@
         btn.classList.add("btn-soft");
       } else {
         btn.textContent = "Додати на екран «Додому»";
-        hint.textContent = "Відкривайте «Моя сім'я» одним дотиком, як звичайний застосунок.";
+        hint.textContent = "Іконка «Моя сім'я» на екрані телефона, яка одразу відкриває застосунок у Telegram.";
         btn.classList.add("btn-primary");
         btn.classList.remove("btn-soft");
       }
@@ -1510,32 +1607,123 @@
       document.getElementById("homeScreenModal").classList.add("open");
     }
 
-    async function addAppToHomeScreen() {
-      if (homeScreenStatus === "added") {
-        showToast("Іконка вже є на екрані телефона ✅");
-        return;
-      }
-      if (canTgAddToHomeScreen()) {
+    // Посилання на застосунок у Telegram (для іконки на екрані «Додому»)
+    function buildTgAppLinks(room) {
+      const code = (room || "").trim().toUpperCase();
+      const q = code ? `&startapp=${encodeURIComponent(code)}` : "";
+      return {
+        deep: `tg://resolve?domain=AppsBySTIGLY_BOT&appname=app1${q}`,
+        web: `https://t.me/AppsBySTIGLY_BOT/app1${code ? `?startapp=${encodeURIComponent(code)}` : ""}`
+      };
+    }
+
+    // Сторінка-лаунчер на сайті: там телефон створює іконку, яка веде прямо в t.me/AppsBySTIGLY_BOT/app1
+    function buildLauncherSetupUrl() {
+      const base = window.location.origin + window.location.pathname;
+      const room = session && session.roomCode ? session.roomCode : "";
+      return `${base}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}&setup=1`;
+    }
+
+    function addAppToHomeScreen() {
+      const url = buildLauncherSetupUrl();
+      if (tg && tg.initData && typeof tg.openLink === "function") {
+        // Відкриваємо сайт у звичайному браузері телефона (Safari / Chrome)
         try {
-          tg.addToHomeScreen();
+          tg.openLink(url);
           return;
         } catch (e) {
-          console.warn("addToHomeScreen error:", e);
+          console.warn("openLink error:", e);
         }
       }
-      if (deferredInstallPrompt) {
-        try {
-          deferredInstallPrompt.prompt();
-          const choice = await deferredInstallPrompt.userChoice;
-          deferredInstallPrompt = null;
-          if (choice && choice.outcome === "accepted") {
-            homeScreenStatus = "added";
-            updateHomeScreenButton();
-          }
-          return;
-        } catch (_) {}
+      window.location.href = url;
+    }
+
+    // Повертає true, якщо сторінку відкрито як лаунчер (?launcher=1) і застосунок не треба запускати
+    function handleLauncherMode() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("launcher") !== "1") return false;
+
+      const room = (params.get("room") || "").trim().toUpperCase();
+      const links = buildTgAppLinks(room);
+      const isSetup = params.get("setup") === "1";
+
+      document.getElementById("onboardingScreen").classList.add("hidden");
+      document.getElementById("mainShell").style.display = "none";
+      document.getElementById("bottomNav").classList.add("hidden");
+      const screen = document.getElementById("launcherScreen");
+      screen.classList.add("open");
+      const openBtn = document.getElementById("launcherOpenBtn");
+      openBtn.href = links.deep;
+      openBtn.onclick = (e) => {
+        e.preventDefault();
+        openTgApp(links);
+      };
+
+      const sub = document.getElementById("launcherSub");
+      const stepsEl = document.getElementById("launcherSteps");
+
+      if (!isSetup) {
+        // Запуск з іконки на екрані «Додому» → одразу в Telegram
+        const splash = document.getElementById("splashScreen");
+        if (splash) splash.classList.add("hide");
+        sub.textContent = "Відкриваємо застосунок у Telegram…";
+        stepsEl.innerHTML = "";
+        openBtn.textContent = "Відкрити ще раз";
+        openTgApp(links);
+        return true;
       }
-      showHomeScreenInstructions();
+
+      // Режим налаштування: прибираємо setup=1, щоб іконка зберегла адресу запуску
+      try {
+        const clean = `${window.location.pathname}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}`;
+        history.replaceState(null, "", clean);
+      } catch (_) {}
+
+      const ua = navigator.userAgent || "";
+      const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const isAndroid = /Android/i.test(ua);
+      const inTelegramBrowser = !!(tg && !tg.initData) && /Telegram/i.test(ua);
+
+      sub.textContent = "Додайте іконку на екран «Додому». Вона одразу відкриватиме «Моя сім'я» в Telegram" + (room ? " у вашій сім'ї." : ".");
+      let steps;
+      if (isIOS) {
+        steps = [
+          "1. Ця сторінка має бути відкрита в <b>Safari</b>. Якщо ви бачите її всередині Telegram, натисніть значок компаса або «···» і виберіть «Відкрити в Safari».",
+          "2. Натисніть кнопку <b>«Поділитися»</b> (квадрат зі стрілкою вгору).",
+          "3. Виберіть <b>«На екран „Додому“»</b> і натисніть <b>«Додати»</b>.",
+          "4. Готово! Тепер іконка 🏡 «Моя сім'я» відкриватиме застосунок у Telegram."
+        ];
+      } else if (isAndroid) {
+        steps = [
+          "1. Ця сторінка має бути відкрита в <b>Chrome</b>. Якщо ви бачите її всередині Telegram, натисніть «⋮» і виберіть «Відкрити в браузері».",
+          "2. Натисніть меню <b>⋮</b> у правому верхньому куті.",
+          "3. Виберіть <b>«Додати на головний екран»</b> (або «Установити застосунок») і підтвердіть.",
+          "4. Готово! Тепер іконка 🏡 «Моя сім'я» відкриватиме застосунок у Telegram."
+        ];
+      } else {
+        steps = [
+          "Відкрийте цю сторінку на телефоні:",
+          "• iPhone: Safari → «Поділитися» → «На екран „Додому“».",
+          "• Android: Chrome → меню ⋮ → «Додати на головний екран»."
+        ];
+      }
+      if (inTelegramBrowser) {
+        steps.unshift("⚠️ Зараз сторінка відкрита у вбудованому браузері Telegram. Спершу відкрийте її у звичайному браузері телефона.");
+      }
+      stepsEl.innerHTML = steps.map(t => `<div class="launcher-step">${t}</div>`).join("");
+      openBtn.textContent = "Перевірити: відкрити в Telegram";
+      return true;
+    }
+
+    function openTgApp(links) {
+      let left = false;
+      const onHide = () => { if (document.hidden) left = true; };
+      document.addEventListener("visibilitychange", onHide);
+      window.location.href = links.deep;
+      setTimeout(() => {
+        document.removeEventListener("visibilitychange", onHide);
+        if (!left && !document.hidden) window.location.href = links.web;
+      }, 1500);
     }
 
     function openTelegramChannel() {
@@ -1568,7 +1756,6 @@
           }
         });
       }
-      setTimeout(refreshTgHomeScreenStatus, 0);
       tg.expand();
     }
 
@@ -2984,9 +3171,11 @@
     }
 
     // Boot
-    detectInviteRoom();
-    if (session && session.roomCode) {
-      startAppSession();
+    if (!handleLauncherMode()) {
+      detectInviteRoom();
+      if (session && session.roomCode) {
+        startAppSession();
+      }
     }
     function buildTelegramInviteLink() {
       if (!session || !session.roomCode) return "https://t.me/AppsBySTIGLY_BOT/app1";
