@@ -1660,7 +1660,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.4.2";
+    const APP_VERSION = "1.4.3";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -2165,6 +2165,77 @@
       session = JSON.parse(localStorage.getItem(SESSION_KEY));
     } catch (_) {}
 
+    // ===== Резервна копія входу в Telegram CloudStorage =====
+    // localStorage прив'язаний до адреси сайту (після переходу на новий домен він порожній),
+    // тому всередині Telegram зберігаємо вхід ще й у хмарі Telegram — і відновлюємо звідти.
+    const TG_SESSION_KEY = "mf_session";
+    function tgCloudAvailable() {
+      try {
+        return !!(tg && tg.CloudStorage && typeof tg.isVersionAtLeast === "function" && tg.isVersionAtLeast("6.9"));
+      } catch (_) { return false; }
+    }
+    let lastTgSessionBackup = null;
+    function backupSessionToTelegram() {
+      if (!session || !session.roomCode || !session.userId || !tgCloudAvailable()) return;
+      const json = JSON.stringify({ roomCode: session.roomCode, userId: session.userId, userName: session.userName || "", userAvatar: session.userAvatar || "" });
+      if (json === lastTgSessionBackup) return;
+      lastTgSessionBackup = json;
+      try { tg.CloudStorage.setItem(TG_SESSION_KEY, json, () => {}); } catch (_) {}
+    }
+    function clearTelegramSessionBackup() {
+      lastTgSessionBackup = null;
+      if (!tgCloudAvailable()) return;
+      try { tg.CloudStorage.removeItem(TG_SESSION_KEY, () => {}); } catch (_) {}
+    }
+    function readTelegramSessionBackup() {
+      return new Promise((resolve) => {
+        if (!tgCloudAvailable()) return resolve(null);
+        const timer = setTimeout(() => resolve(null), 3000);
+        try {
+          tg.CloudStorage.getItem(TG_SESSION_KEY, (err, val) => {
+            clearTimeout(timer);
+            if (err || !val) return resolve(null);
+            try {
+              const v = JSON.parse(val);
+              resolve(v && v.roomCode && v.userId ? v : null);
+            } catch (_) { resolve(null); }
+          });
+        } catch (_) { clearTimeout(timer); resolve(null); }
+      });
+    }
+
+    // Якщо входу на цьому пристрої немає: спершу шукаємо копію в Telegram,
+    // далі — учасника з тим самим Telegram ID у кімнаті з посилання (startapp / ?room=).
+    async function restoreSessionAutomatically() {
+      const backup = await readTelegramSessionBackup();
+      if (session && session.roomCode) return true;
+      if (backup) {
+        session = { roomCode: String(backup.roomCode).toUpperCase(), userId: backup.userId, userName: backup.userName || "", userAvatar: backup.userAvatar || "👨🏻" };
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (_) {}
+        return true;
+      }
+      const tgId = getCurrentTelegramId();
+      const params = new URLSearchParams(window.location.search);
+      const fromTg = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param ? tg.initDataUnsafe.start_param : "";
+      const room = String(params.get("room") || fromTg || "").trim().toUpperCase();
+      if (!tgId || !room || !db) return false;
+      try {
+        await ensureRoomAuth(room, null);
+        const snap = await db.ref(`MyFamilyApp/rooms/${room}`).once("value");
+        const val = snap.val();
+        const members = (val && val.members) || {};
+        const key = Object.keys(members).find(k => members[k] && Number(members[k].tgId) === Number(tgId));
+        if (!key) return false;
+        const m = members[key];
+        session = { roomCode: room, userId: m.id || key, userName: m.name || "", userAvatar: m.avatar || "👨🏻" };
+        try { localStorage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (_) {}
+        return true;
+      } catch (e) {
+        console.warn("auto restore failed:", e && e.message);
+        return false;
+      }
+    }
+
     let roomData = null;
     let roomRef = null;
     let codeVisible = false;
@@ -2557,6 +2628,7 @@
       if (roomRef) roomRef.off();
       if (eventsRef) eventsRef.off();
       stopOwnerNotesSync();
+      clearTelegramSessionBackup();
       roomEvents = [];
       pinnedEventId = null;
       localStorage.removeItem(SESSION_KEY);
@@ -2625,6 +2697,7 @@
           if (roomRef) roomRef.off();
           if (eventsRef) eventsRef.off();
           stopOwnerNotesSync();
+          clearTelegramSessionBackup();
           localStorage.removeItem(SESSION_KEY);
           session = null;
           roomData = null;
@@ -2663,6 +2736,7 @@
           session.userName = me.name || session.userName;
           session.userAvatar = me.avatar || session.userAvatar || "👨🏻";
           localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+          backupSessionToTelegram();
           if (liveTgId && me.tgId !== liveTgId) {
             me.tgId = liveTgId;
             needMemberPatch = true;
@@ -4186,6 +4260,13 @@
       detectInviteRoom();
       if (session && session.roomCode) {
         startAppSession();
+      } else {
+        restoreSessionAutomatically().then((ok) => {
+          if (ok && session && session.roomCode) {
+            startAppSession();
+            showToast("Вхід відновлено");
+          }
+        });
       }
     }
     function buildTelegramInviteLink() {
@@ -4227,13 +4308,11 @@
       }
     }
 
-    // Website (GitHub Pages) invite link: ?room=КОД is picked up by detectInviteRoom()
-    const SITE_APP_URL = "https://doktop21-a.github.io/Telegamez/MyFamily.html";
+    // Посилання на сайт: ?room=КОД підхоплює detectInviteRoom().
+    // Старі адреси doktop21-a.github.io/Telegamez/... GitHub Pages сам перенаправляє на домен.
+    const SITE_APP_URL = "https://stiglyapps.com.ua/MyFamily.html";
     function buildWebsiteInviteLink() {
-      let base = SITE_APP_URL;
-      if (/\.github\.io$/i.test(window.location.hostname)) {
-        base = window.location.origin + window.location.pathname;
-      }
+      const base = SITE_APP_URL;
       if (!session || !session.roomCode) return base;
       return `${base}?room=${encodeURIComponent(session.roomCode)}`;
     }
