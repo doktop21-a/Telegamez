@@ -1,0 +1,2571 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Моя сім'я — Спільний простір</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    :root {
+      --bg: #FAF5F0;
+      --surface: #FFFFFF;
+      --surface-soft: #F5ECE4;
+      --peach: #FADFD2;
+      --peach-strong: #E48B6B;
+      --peach-text: #9E4B2E;
+      --green: #DFF0E3;
+      --green-strong: #6BA87D;
+      --green-text: #2F6640;
+      --yellow: #FCEEC7;
+      --yellow-text: #8A6518;
+      --purple: #EAE3FA;
+      --purple-text: #59448A;
+      --blue: #E1EFFA;
+      --blue-text: #34638A;
+      --danger: #FDE8E8;
+      --danger-text: #B43434;
+      --text: #2B2523;
+      --muted: #7C716B;
+      --border: #EDE3DA;
+      --shadow: 0 6px 20px rgba(74, 52, 38, 0.06);
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+      --app-vh: 100dvh;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      background: #EFE7DF;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    body {
+      display: flex;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 440px;
+      height: var(--app-vh, 100dvh);
+      min-height: var(--app-vh, 100dvh);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.08);
+    }
+
+    /* Onboarding */
+    .onboarding {
+      height: 100%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 28px 20px 140px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      background: linear-gradient(180deg, #FDF6F0 0%, #FAF5F0 100%);
+    }
+
+    .onboarding.hidden {
+      display: none !important;
+    }
+
+    .onb-hero {
+      text-align: center;
+      padding: 8px 6px;
+    }
+
+    .onb-logo {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 14px;
+      border-radius: 22px;
+      background: var(--peach);
+      display: grid;
+      place-items: center;
+      font-size: 34px;
+      box-shadow: var(--shadow);
+    }
+
+    .onb-title {
+      font-size: 26px;
+      font-weight: 850;
+      letter-spacing: -0.4px;
+      margin-bottom: 6px;
+    }
+
+    .onb-sub {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface-soft);
+      padding: 4px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      padding: 10px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 750;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .mode-btn.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    #mainShell {
+      flex: 1;
+      height: 100%;
+      overflow: hidden;
+      display: none;
+      flex-direction: column;
+    }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(250, 245, 240, 0.94);
+      backdrop-filter: blur(10px);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.3px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      background: var(--peach);
+      color: var(--peach-strong);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .user-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px 10px 5px 6px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mini-avatar {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--peach);
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+    }
+
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn.danger {
+      background: var(--danger);
+      border-color: #F8CACA;
+      color: var(--danger-text);
+    }
+
+    .icon-btn.receipt-btn {
+      width: 38px;
+      height: 38px;
+      background: var(--green);
+      border-color: #BFE3C8;
+      color: var(--green-text);
+      font-size: 17px;
+    }
+
+    /* Coupon Alert Banner */
+    .coupon-alert {
+      margin: 12px 16px 0;
+      background: linear-gradient(135deg, #FBE4D8 0%, #F5E8FD 100%);
+      border: 1.5px solid #E9B8A3;
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: var(--shadow);
+      flex-shrink: 0;
+    }
+
+    .coupon-alert.hidden {
+      display: none !important;
+    }
+
+    /* Scrollable Main Content */
+    .content {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 16px calc(120px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    body.keyboard-open .content {
+      padding-bottom: 180px;
+    }
+
+    body.keyboard-open .bottom-nav {
+      display: none !important;
+    }
+
+    .screen {
+      display: none;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      font-size: 17px;
+      font-weight: 750;
+    }
+
+    .section-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .card {
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    /* Members & Secret Code Row */
+    .members-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    .member {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      border: 2px solid #fff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+    }
+
+    .code-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border: 1.5px dashed #D8C7B8;
+      background: var(--bg);
+      padding: 8px 12px;
+      border-radius: var(--radius-md);
+    }
+
+    .code-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      min-width: 0;
+    }
+
+    .code-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.8px;
+      color: var(--text);
+    }
+
+    .code-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Badges */
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge-peach { background: var(--peach); color: var(--peach-text); }
+    .badge-green { background: var(--green); color: var(--green-text); }
+    .badge-yellow { background: var(--yellow); color: var(--yellow-text); }
+    .badge-blue { background: var(--blue); color: var(--blue-text); }
+    .badge-purple { background: var(--purple); color: var(--purple-text); }
+
+    /* Hub Grid */
+    .hub-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 11px;
+    }
+
+    .hub-tile {
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .tile-peach { background: #FDF0E9; }
+    .tile-green { background: #EDF7EF; }
+    .tile-yellow { background: #FDF6E2; }
+    .tile-purple { background: #F3EFFD; }
+
+    .tile-title {
+      font-weight: 750;
+      font-size: 14px;
+    }
+
+    .tile-big {
+      font-size: 18px;
+      font-weight: 850;
+    }
+
+    .tile-meta {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    /* Feed */
+    .feed-list {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .feed-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 11px 13px;
+      display: flex;
+      gap: 11px;
+      align-items: flex-start;
+    }
+
+    .feed-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    .feed-body {
+      flex: 1;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .feed-time {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Inputs & Buttons */
+    .input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 16px;
+      color: var(--text);
+      outline: none;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--peach-strong);
+      background: #fff;
+    }
+
+    .btn {
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 11px 15px;
+      font-weight: 750;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: transform 0.1s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary { background: var(--peach-strong); color: #fff; }
+    .btn-green { background: var(--green-strong); color: #fff; }
+    .btn-soft { background: var(--surface-soft); color: var(--text); }
+    .btn-danger { background: var(--danger); color: var(--danger-text); }
+    .btn-full { width: 100%; }
+
+    /* Shopping Lists */
+    .list-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+    }
+
+    .list-chip {
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .list-chip.active {
+      background: var(--peach);
+      border-color: var(--peach-strong);
+      color: var(--peach-text);
+    }
+
+    .shop-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+    }
+
+    .shop-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .checkbox {
+      width: 22px;
+      height: 22px;
+      border-radius: 7px;
+      border: 2px solid #C9B9AC;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .shop-item.done {
+      background: #F4F7F4;
+      opacity: 0.78;
+    }
+
+    .shop-item.done .checkbox {
+      background: var(--green-strong);
+      border-color: var(--green-strong);
+    }
+
+    .shop-item.done .shop-name {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .shop-name {
+      font-weight: 650;
+      font-size: 14px;
+    }
+
+    .shop-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Budget */
+    .balance-card {
+      background: linear-gradient(135deg, #FBE6DB 0%, #F5EFEA 100%);
+      border-radius: var(--radius-lg);
+      padding: 17px;
+      border: 1px solid #EED6C8;
+    }
+
+    .balance-amount {
+      font-size: 28px;
+      font-weight: 850;
+      margin: 4px 0 12px;
+    }
+
+    .io-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .io-box {
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+    }
+
+    .io-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .io-val {
+      font-size: 15px;
+      font-weight: 800;
+      margin-top: 2px;
+    }
+
+    .progress-bar {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.75);
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--peach-strong);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .cat-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .cat-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 9px;
+      font-size: 12px;
+    }
+
+    .tx-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 13px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      gap: 8px;
+    }
+
+    /* Coupons */
+    .coupon-subtabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--surface-soft);
+      padding: 4px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+    }
+
+    .coupon-subtab {
+      border: none;
+      background: transparent;
+      padding: 9px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 750;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .coupon-subtab.active {
+      background: var(--surface);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+    }
+
+    .coupon-card {
+      border-radius: var(--radius-lg);
+      padding: 15px;
+      border: 1.5px dashed rgba(0, 0, 0, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .coupon-card.used {
+      opacity: 0.72;
+    }
+
+    .coupon-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .coupon-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin-top: 4px;
+    }
+
+    .coupon-desc {
+      font-size: 13px;
+      color: #4D4541;
+      line-height: 1.4;
+    }
+
+    .coupon-emoji {
+      font-size: 30px;
+      background: rgba(255, 255, 255, 0.78);
+      width: 50px;
+      height: 50px;
+      border-radius: 15px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    /* Avatar Picker */
+    .avatar-picker {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .avatar-option {
+      padding: 10px;
+      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      font-size: 24px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .avatar-option.selected {
+      background: var(--peach);
+      border-color: var(--peach-strong);
+    }
+
+    /* Fixed Bottom Navigation (5 tabs) */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 440px;
+      background: rgba(255, 255, 255, 0.97);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 8px 4px calc(10px + env(safe-area-inset-bottom, 0px));
+      z-index: 9999;
+      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.05);
+    }
+
+    .bottom-nav.hidden {
+      display: none !important;
+    }
+
+    .nav-btn {
+      border: none;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 10px;
+      font-weight: 750;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 3px 2px;
+    }
+
+    .nav-btn.active {
+      color: var(--peach-strong);
+    }
+
+    .nav-icon {
+      font-size: 18px;
+      padding: 3px 10px;
+      border-radius: 11px;
+    }
+
+    .nav-btn.active .nav-icon {
+      background: var(--peach);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(28, 22, 19, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 10000;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      max-height: 85dvh;
+      overflow-y: auto;
+    }
+
+    .preview-img {
+      width: 100%;
+      max-height: 260px;
+      object-fit: contain;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+
+    .loader-box {
+      padding: 36px 16px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      background: var(--bg);
+      border-radius: 12px;
+      border: 1px dashed var(--border);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      background: #2B2523;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 650;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 11000;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      text-align: center;
+      max-width: 90%;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="toast" id="toast"></div>
+
+    <!-- ONBOARDING SCREEN -->
+    <section class="onboarding" id="onboardingScreen">
+      <div class="onb-hero">
+        <div class="onb-logo">🏡</div>
+        <div class="onb-title">Моя сім'я</div>
+        <div class="onb-sub">Спільні списки покупок, облік сімейного бюджету та особисті купони на приємні послуги.</div>
+      </div>
+
+      <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="mode-switch">
+          <button class="mode-btn active" id="modeCreateBtn" onclick="setOnbMode('create')">Створити сім'ю</button>
+          <button class="mode-btn" id="modeJoinBtn" onclick="setOnbMode('join')">Приєднатися</button>
+        </div>
+
+        <div id="onbCreateForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div>
+            <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Ваше ім'я</div>
+            <input type="text" id="createUserName" placeholder="Наприклад: Богдан" maxlength="24" />
+          </div>
+          <div>
+            <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Назва простору (необов'язково)</div>
+            <input type="text" id="createFamilyTitle" placeholder="Моя сім'я" maxlength="30" />
+          </div>
+          <button class="btn btn-primary btn-full" onclick="handleCreateFamily()">Створити сімейний простір</button>
+        </div>
+
+        <div id="onbJoinForm" style="display:none; flex-direction:column; gap:10px;">
+          <div>
+            <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Ваше ім'я</div>
+            <input type="text" id="joinUserName" placeholder="Наприклад: Катя" maxlength="24" />
+          </div>
+          <div>
+            <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Код кімнати від партнера</div>
+            <input type="text" id="joinRoomCode" placeholder="Введіть 6-значний код" maxlength="12" style="text-transform:uppercase; font-weight:700; letter-spacing:1px;" />
+          </div>
+          <button class="btn btn-green btn-full" onclick="handleJoinFamily()">Приєднатися до сім'ї</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN APP SHELL -->
+    <div id="mainShell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-icon">🏡</div>
+          <span id="headerFamilyTitle" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Моя сім'я</span>
+        </div>
+        <div class="top-actions">
+          <button class="user-pill" onclick="switchTab('profile')" title="Налаштування профілю">
+            <span class="mini-avatar" id="headerUserAvatar">👨🏻</span>
+            <span id="currentUserLabel">Ви</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- PARTNER USED COUPON BANNER -->
+      <div class="coupon-alert hidden" id="couponUsedAlert">
+        <div style="font-size:13px; line-height:1.35;">
+          <strong>🎉 Партнер використав купон!</strong>
+          <div id="couponAlertText" style="color:var(--muted); font-size:12px;">«Купон на масаж»</div>
+        </div>
+        <button class="btn btn-primary" style="padding:8px 12px; font-size:12px;" onclick="acknowledgeCouponAlert()">Переглянути</button>
+      </div>
+
+      <main class="content" id="mainContent">
+        <!-- 1. HUB & FEED -->
+        <section class="screen active" id="screen-hub">
+          <div class="card">
+            <div class="section-header" style="margin-bottom:10px;">
+              <span class="section-title">Спільний простір</span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="badge badge-green" id="membersCountBadge">1 учасник</span>
+                <button class="btn btn-soft" style="padding:5px 10px; font-size:11px;" onclick="openAdminModal()">⚙️ Адмін</button>
+              </div>
+            </div>
+
+            <div class="members-row" id="membersRow"></div>
+
+            <div class="code-box">
+              <div class="code-left">
+                <span>🔒</span>
+                <span style="color:var(--muted); font-weight:600;">Код кімнати:</span>
+                <span class="code-val" id="roomCodeDisplay">••••••</span>
+              </div>
+              <div class="code-actions">
+                <button class="icon-btn" id="toggleCodeBtn" title="Показати або сховати код" onclick="toggleRoomCode()">
+                  <svg id="eyeIconSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+                <button class="icon-btn" title="Скопіювати запрошення" onclick="copyInviteLink()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hub-grid">
+            <div class="hub-tile tile-peach" onclick="switchTab('shopping')">
+              <div class="tile-title">🛒 Покупки</div>
+              <div class="tile-big" id="hubListsCount">0 списків</div>
+              <div class="tile-meta" id="hubListsSub">Створіть список покупок</div>
+            </div>
+            <div class="hub-tile tile-green" onclick="switchTab('budget')">
+              <div class="tile-title">💰 Баланс</div>
+              <div class="tile-big" id="hubBalance">0 грн</div>
+              <div class="tile-meta" id="hubBudgetSub">Заробітки та витрати</div>
+            </div>
+            <div class="hub-tile tile-purple" onclick="switchTab('coupons')">
+              <div class="tile-title">🎟️ Мої купони</div>
+              <div class="tile-big" id="hubMyCouponsCount">0 доступно</div>
+              <div class="tile-meta">Подарунки від партнера</div>
+            </div>
+            <div class="hub-tile tile-yellow" onclick="focusInputSmoothly('newsInput')">
+              <div class="tile-title">💬 Стрічка</div>
+              <div class="tile-big">+ Допис</div>
+              <div class="tile-meta">Поділитися новиною</div>
+            </div>
+          </div>
+
+          <div class="section-header">
+            <span class="section-title">Стрічка новин</span>
+          </div>
+
+          <div class="input-row" id="newsInputRow">
+            <input type="text" id="newsInput" placeholder="Написати новину або плани..." />
+            <button class="btn btn-primary" onclick="addNewsPost()">Надіслати</button>
+          </div>
+
+          <div class="feed-list" id="feedList"></div>
+        </section>
+
+        <!-- 2. SHOPPING LISTS -->
+        <section class="screen" id="screen-shopping">
+          <div class="section-header">
+            <div>
+              <div class="section-title" style="font-size:20px;">Списки покупок</div>
+              <div class="section-sub">Фото чека зберігається до 7 днів і вантажиться по кліку</div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:12px;">
+            <div class="input-row">
+              <input type="text" id="newListNameInput" placeholder="Назва нового списку (напр. Сільпо, Аптека)" />
+              <button class="btn btn-primary" onclick="createShoppingList()">+ Список</button>
+            </div>
+          </div>
+
+          <div class="list-tabs" id="shoppingListTabs"></div>
+          <div id="activeListContainer"></div>
+
+          <div class="section-header" style="margin-top:6px;">
+            <span class="section-title" style="color:var(--muted);">Закриті списки та чеки</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:10px;" id="closedListsContainer"></div>
+        </section>
+
+        <!-- 3. BUDGET -->
+        <section class="screen" id="screen-budget">
+          <div class="section-header">
+            <div>
+              <div class="section-title" style="font-size:20px;">Сімейний бюджет</div>
+              <div class="section-sub">Спільний облік заробітків та витрат</div>
+            </div>
+          </div>
+
+          <div class="balance-card">
+            <div style="font-size:13px; color:var(--muted); font-weight:600;">Загальний баланс</div>
+            <div class="balance-amount" id="budgetTotal">0 грн</div>
+            <div class="io-grid">
+              <div class="io-box">
+                <div class="io-label">↑ Заробітки</div>
+                <div class="io-val" style="color:var(--green-text);" id="budgetIncome">+0 грн</div>
+              </div>
+              <div class="io-box">
+                <div class="io-label">↓ Витрати</div>
+                <div class="io-val" style="color:var(--peach-text);" id="budgetExpense">-0 грн</div>
+              </div>
+            </div>
+            <div style="margin-top:12px;">
+              <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600;">
+                <span>Залишок бюджету</span>
+                <span id="budgetPercent">0%</span>
+              </div>
+              <div class="progress-bar">
+                <div class="progress-fill" id="budgetBar" style="width:0%;"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
+            <div style="font-weight:750; font-size:14px;">Нова операція</div>
+            <div class="input-row">
+              <select id="txType" style="max-width:130px;">
+                <option value="expense">− Витрата</option>
+                <option value="income">+ Заробіток</option>
+              </select>
+              <input type="number" id="txAmount" placeholder="Сума, грн" />
+            </div>
+            <div class="input-row">
+              <input type="text" id="txTitle" placeholder="Опис (напр. Зарплата або Продукти)" />
+              <select id="txCategory" style="max-width:135px;">
+                <option value="Продукти">🛒 Продукти</option>
+                <option value="Комунальні">🏠 Комунальні</option>
+                <option value="Транспорт">⛽ Транспорт</option>
+                <option value="Діти">🧸 Діти</option>
+                <option value="Зарплата">💼 Заробіток</option>
+              </select>
+            </div>
+            <button class="btn btn-primary btn-full" onclick="addTransaction()">Зберегти в бюджет</button>
+          </div>
+
+          <div class="section-header">
+            <span class="section-title">Витрати за категоріями</span>
+          </div>
+          <div class="cat-grid" id="categorySummary"></div>
+
+          <div class="section-header">
+            <span class="section-title">Історія операцій</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;" id="txList"></div>
+        </section>
+
+        <!-- 4. COUPONS -->
+        <section class="screen" id="screen-coupons">
+          <div class="section-header">
+            <div>
+              <div class="section-title" style="font-size:20px;">Особисті купони</div>
+              <div class="section-sub">Кожен бачить лише свої подаровані купони</div>
+            </div>
+          </div>
+
+          <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
+            <div style="font-weight:750; font-size:14px;">Створити купон для партнера</div>
+            <div class="input-row">
+              <select id="couponEmoji" style="max-width:74px;">
+                <option value="💆">💆</option>
+                <option value="☕">☕</option>
+                <option value="🧹">🧹</option>
+                <option value="🍿">🍿</option>
+                <option value="🍽️">🍽️</option>
+                <option value="🎮">🎮</option>
+              </select>
+              <input type="text" id="couponTitle" placeholder="Назва (напр. Купон на масаж)" />
+            </div>
+            <div class="input-row">
+              <input type="text" id="couponDesc" placeholder="Умови або побажання..." />
+              <button class="btn btn-primary" onclick="createCoupon()">Надіслати</button>
+            </div>
+          </div>
+
+          <div class="coupon-subtabs">
+            <button class="coupon-subtab active" id="tabMyCoupons" onclick="setCouponTab('received')">Мої купони</button>
+            <button class="coupon-subtab" id="tabSentCoupons" onclick="setCouponTab('sent')">Надіслані</button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:12px;" id="couponsList"></div>
+        </section>
+
+        <!-- 5. PROFILE & SETTINGS -->
+        <section class="screen" id="screen-profile">
+          <div class="section-header">
+            <div>
+              <div class="section-title" style="font-size:20px;">Профіль та налаштування</div>
+              <div class="section-sub">Зміна імені, аватарки та вихід із сім'ї</div>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div class="avatar" id="profileBigAvatar" style="background:var(--peach); font-size:28px;">👨🏻</div>
+              <div>
+                <div style="font-weight:800; font-size:17px;" id="profileDisplayName">Користувач</div>
+                <div class="section-sub" id="profileTgStatus">Telegram: перевірка...</div>
+              </div>
+            </div>
+
+            <div>
+              <div class="section-sub" style="margin-bottom:6px; font-weight:600;">Оберіть аватарку</div>
+              <div class="avatar-picker" id="avatarPicker"></div>
+            </div>
+
+            <div>
+              <div class="section-sub" style="margin-bottom:6px; font-weight:600;">Ваше ім'я</div>
+              <input type="text" id="profileNameInput" placeholder="Введіть ім'я" maxlength="24" />
+            </div>
+
+            <button class="btn btn-primary btn-full" onclick="saveProfileSettings()">Зберегти налаштування</button>
+          </div>
+
+          <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+            <div style="font-weight:750; font-size:14px;">Керування сеансом</div>
+            <button class="btn btn-danger btn-full" onclick="leaveFamily()">Вийти з сімейного простору</button>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-nav hidden" id="bottomNav">
+      <button class="nav-btn active" data-tab="hub" onclick="switchTab('hub')">
+        <span class="nav-icon">🏠</span>
+        <span>Хаб</span>
+      </button>
+      <button class="nav-btn" data-tab="shopping" onclick="switchTab('shopping')">
+        <span class="nav-icon">🛒</span>
+        <span>Покупки</span>
+      </button>
+      <button class="nav-btn" data-tab="budget" onclick="switchTab('budget')">
+        <span class="nav-icon">💰</span>
+        <span>Бюджет</span>
+      </button>
+      <button class="nav-btn" data-tab="coupons" onclick="switchTab('coupons')">
+        <span class="nav-icon">🎟️</span>
+        <span>Купони</span>
+      </button>
+      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">
+        <span class="nav-icon">👤</span>
+        <span>Профіль</span>
+      </button>
+    </nav>
+
+    <!-- MODAL: FAMILY ADMIN -->
+    <div class="modal-backdrop" id="adminModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <span class="section-title">Адміністрування сім'ї</span>
+          <button class="icon-btn" onclick="closeModal('adminModal')">✕</button>
+        </div>
+        <div class="section-sub">Запросіть партнера в Telegram або керуйте учасниками простору.</div>
+        <button class="btn btn-primary btn-full" onclick="inviteViaTelegram()">
+          📨 Запросити через Telegram
+        </button>
+        <div id="adminMembersList" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: CLOSE SHOPPING LIST -->
+    <div class="modal-backdrop" id="closeListModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <span class="section-title">Закрити список покупок</span>
+          <button class="icon-btn" onclick="closeModal('closeListModal')">✕</button>
+        </div>
+        <div class="section-sub" id="closeListModalSubtitle">Фото чека зберігатиметься 7 днів, після чого видалиться автоматично.</div>
+
+        <div>
+          <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Фото чека (обов'язково, лише зображення)</div>
+          <input type="file" id="receiptFileInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" onchange="handleReceiptFileChange(event)" />
+        </div>
+
+        <img id="receiptPreviewImg" class="preview-img" style="display:none;" alt="Попередній перегляд чека" />
+
+        <div>
+          <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Сума за чеком, грн (додасться у витрати)</div>
+          <input type="number" id="receiptTotalAmount" placeholder="Наприклад: 645" />
+        </div>
+
+        <div class="input-row">
+          <button class="btn btn-soft btn-full" onclick="closeModal('closeListModal')">Скасувати</button>
+          <button class="btn btn-green btn-full" onclick="confirmCloseShoppingList()">Закрити список</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: VIEW RECEIPT -->
+    <div class="modal-backdrop" id="viewReceiptModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <span class="section-title" id="viewReceiptTitle">Фото чека</span>
+          <button class="icon-btn" onclick="closeModal('viewReceiptModal')">✕</button>
+        </div>
+        <div id="receiptLoaderBox" class="loader-box" style="display:none;">Завантаження фото чека...</div>
+        <img id="viewReceiptFullImg" class="preview-img" style="max-height:65vh; display:none;" alt="Чек" />
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    // iOS / Telegram WebApp keyboard & viewport adjustment
+    function syncViewportHeight() {
+      const vv = window.visualViewport;
+      const height = vv ? vv.height : window.innerHeight;
+      const offsetTop = vv ? vv.offsetTop : 0;
+      document.documentElement.style.setProperty("--app-vh", `${height}px`);
+      const appEl = document.querySelector(".app");
+      if (appEl) {
+        appEl.style.transform = offsetTop > 0 ? `translateY(${offsetTop}px)` : "";
+      }
+    }
+
+    function scrollInputAboveKeyboard(el) {
+      if (!el) return;
+      [120, 320, 580].forEach(delay => {
+        setTimeout(() => {
+          syncViewportHeight();
+          const scrollContainer = el.closest(".modal-card, .content, .onboarding") || document.getElementById("mainContent");
+          if (scrollContainer && el.getBoundingClientRect) {
+            const cRect = scrollContainer.getBoundingClientRect();
+            const eRect = el.getBoundingClientRect();
+            const targetTop = scrollContainer.scrollTop + (eRect.top - cRect.top) - Math.max(24, cRect.height * 0.22);
+            scrollContainer.scrollTo({
+              top: Math.max(0, targetTop),
+              behavior: "smooth"
+            });
+          } else {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+        }, delay);
+      });
+    }
+
+    function focusInputSmoothly(inputId) {
+      const el = document.getElementById(inputId);
+      if (!el) return;
+      document.body.classList.add("keyboard-open");
+      scrollInputAboveKeyboard(el);
+      setTimeout(() => {
+        el.focus({ preventScroll: true });
+        scrollInputAboveKeyboard(el);
+      }, 80);
+    }
+
+    document.addEventListener("focusin", (e) => {
+      const target = e.target;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+        document.body.classList.add("keyboard-open");
+        scrollInputAboveKeyboard(target);
+      }
+    });
+
+    document.addEventListener("focusout", () => {
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || (active.tagName !== "INPUT" && active.tagName !== "TEXTAREA" && active.tagName !== "SELECT")) {
+          document.body.classList.remove("keyboard-open");
+          syncViewportHeight();
+        }
+      }, 150);
+    });
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => {
+        syncViewportHeight();
+        const active = document.activeElement;
+        if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) {
+          scrollInputAboveKeyboard(active);
+        }
+      });
+      window.visualViewport.addEventListener("scroll", syncViewportHeight);
+    }
+    window.addEventListener("resize", syncViewportHeight);
+    syncViewportHeight();
+
+    function getCurrentTelegramId() {
+      try {
+        const uid = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id;
+        return uid ? Number(uid) : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDJqPE_fhKesMuu37eIGw83C0SeATN1JJA",
+      authDomain: "htobilshegame.firebaseapp.com",
+      databaseURL: "https://htobilshegame-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "htobilshegame",
+      storageBucket: "htobilshegame.firebasestorage.app",
+      messagingSenderId: "974267595254",
+      appId: "1:974267595254:web:21ad5c467ad5a16b736fd7"
+    };
+
+    let db = null;
+    try {
+      if (!firebase.apps.length) {
+        firebase.initializeApp(firebaseConfig);
+      }
+      db = firebase.database();
+    } catch (e) {
+      console.error("Firebase init error:", e);
+    }
+
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    const AVATAR_CHOICES = ["👨🏻", "👩🏻", "🧔🏻", "👱🏻‍♀️", "🧑🏻", "🐱", "🦊", "🐻"];
+    const SESSION_KEY = "my_family_session_v3";
+
+    let session = null;
+    try {
+      session = JSON.parse(localStorage.getItem(SESSION_KEY));
+    } catch (_) {}
+
+    let roomData = null;
+    let roomRef = null;
+    let codeVisible = false;
+    let selectedListId = null;
+    let closingListId = null;
+    let validatedReceiptBase64 = null;
+    let couponSubTab = "received";
+    let draftAvatar = null;
+    const receiptCache = {};
+
+    function sanitizeForFirebase(obj) {
+      return JSON.parse(JSON.stringify(obj, (_, v) => (v === undefined ? null : v)));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let code = "";
+      for (let i = 0; i < 6; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function generateUserId() {
+      return "u_" + Math.random().toString(36).substring(2, 10);
+    }
+
+    async function notifyPartnersInTelegram(text) {
+      if (!db || !roomData || !roomData.members || !session) return;
+      const myTgId = getCurrentTelegramId();
+      const targets = Object.values(roomData.members).filter(
+        m => m && m.id !== session.userId && m.tgId && m.tgId !== myTgId
+      );
+      for (const partner of targets) {
+        try {
+          await db.ref("MyFamilyApp/notifications").push(
+            sanitizeForFirebase({
+              targetTgId: Number(partner.tgId),
+              text: text,
+              roomCode: session.roomCode,
+              createdAt: Date.now()
+            })
+          );
+        } catch (err) {
+          console.error("Queue notification error:", err);
+        }
+      }
+    }
+
+    function detectInviteRoom() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const fromUrl = urlParams.get("room");
+      const fromTg = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param ? tg.initDataUnsafe.start_param : null;
+      const code = (fromUrl || fromTg || "").trim().toUpperCase();
+      if (code) {
+        setOnbMode("join");
+        document.getElementById("joinRoomCode").value = code;
+      }
+      const tgFirstName = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
+      if (tgFirstName) {
+        document.getElementById("createUserName").value = tgFirstName;
+        document.getElementById("joinUserName").value = tgFirstName;
+      }
+    }
+
+    function setOnbMode(mode) {
+      const isCreate = mode === "create";
+      document.getElementById("modeCreateBtn").classList.toggle("active", isCreate);
+      document.getElementById("modeJoinBtn").classList.toggle("active", !isCreate);
+      document.getElementById("onbCreateForm").style.display = isCreate ? "flex" : "none";
+      document.getElementById("onbJoinForm").style.display = isCreate ? "none" : "flex";
+    }
+
+    async function handleCreateFamily() {
+      const name = document.getElementById("createUserName").value.trim();
+      const title = document.getElementById("createFamilyTitle").value.trim() || "Моя сім'я";
+      if (!name) {
+        showToast("Введіть ваше ім'я");
+        return;
+      }
+      if (!db) {
+        showToast("Помилка підключення до бази даних");
+        return;
+      }
+
+      const roomCode = generateRoomCode();
+      const userId = generateUserId();
+      const avatar = "👨🏻";
+      const tgId = getCurrentTelegramId();
+      const nowStr = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+
+      const initialRoom = {
+        code: roomCode,
+        title: title,
+        members: {
+          [userId]: { id: userId, name: name, avatar: avatar, tgId: tgId, joinedAt: Date.now() }
+        },
+        feed: [
+          {
+            id: Date.now(),
+            icon: "🏡",
+            bg: "#FADFD2",
+            author: name,
+            text: `створив(ла) сімейний простір «${title}»`,
+            time: `Сьогодні, ${nowStr}`
+          }
+        ],
+        shoppingLists: [],
+        transactions: [],
+        coupons: []
+      };
+
+      try {
+        await db.ref(`MyFamilyApp/rooms/${roomCode}`).set(sanitizeForFirebase(initialRoom));
+        session = { roomCode, userId, userName: name, userAvatar: avatar };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        startAppSession();
+        showToast("Сімейний простір створено!");
+      } catch (err) {
+        console.error(err);
+        showToast("Не вдалося створити кімнату в Firebase");
+      }
+    }
+
+    async function handleJoinFamily() {
+      const name = document.getElementById("joinUserName").value.trim();
+      const roomCode = document.getElementById("joinRoomCode").value.trim().toUpperCase();
+      if (!name) {
+        showToast("Введіть ваше ім'я");
+        return;
+      }
+      if (!roomCode) {
+        showToast("Введіть код кімнати партнера");
+        return;
+      }
+      if (!db) {
+        showToast("Помилка підключення до бази даних");
+        return;
+      }
+
+      try {
+        const snap = await db.ref(`MyFamilyApp/rooms/${roomCode}`).once("value");
+        if (!snap.exists()) {
+          showToast("Кімнату з таким кодом не знайдено");
+          return;
+        }
+
+        const existing = snap.val();
+        const tgId = getCurrentTelegramId();
+        let userId = null;
+        let userAvatar = "👩🏻";
+
+        if (existing.members) {
+          const found = Object.values(existing.members).find(
+            m => m && ((tgId && m.tgId === tgId) || (m.name && m.name.toLowerCase() === name.toLowerCase()))
+          );
+          if (found) {
+            userId = found.id;
+            userAvatar = found.avatar || "👩🏻";
+            if (tgId && !found.tgId) {
+              await db.ref(`MyFamilyApp/rooms/${roomCode}/members/${userId}/tgId`).set(tgId);
+            }
+          }
+        }
+
+        if (!userId) {
+          userId = generateUserId();
+          await db.ref(`MyFamilyApp/rooms/${roomCode}/members/${userId}`).set({
+            id: userId,
+            name: name,
+            avatar: userAvatar,
+            tgId: tgId,
+            joinedAt: Date.now()
+          });
+          const feed = Array.isArray(existing.feed) ? existing.feed : [];
+          feed.unshift({
+            id: Date.now(),
+            icon: "💛",
+            bg: "#DFF0E3",
+            author: name,
+            text: "приєднався(лася) до сімейного простору!",
+            time: "Щойно"
+          });
+          await db.ref(`MyFamilyApp/rooms/${roomCode}/feed`).set(sanitizeForFirebase(feed.slice(0, 30)));
+
+          if (existing.members) {
+            const others = Object.values(existing.members).filter(m => m && m.id !== userId && m.tgId);
+            for (const other of others) {
+              await db.ref("MyFamilyApp/notifications").push({
+                targetTgId: Number(other.tgId),
+                text: `💛 ${name} приєднався(лася) до вашого сімейного простору «${existing.title || "Моя сім'я"}»!`,
+                roomCode: roomCode,
+                createdAt: Date.now()
+              });
+            }
+          }
+        }
+
+        session = { roomCode, userId, userName: name, userAvatar };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+        startAppSession();
+        showToast("Ви приєдналися до сім'ї!");
+      } catch (err) {
+        console.error(err);
+        showToast("Помилка підключення до кімнати");
+      }
+    }
+
+    function leaveFamily() {
+      if (!confirm("Вийти з поточного сімейного простору на цьому пристрої?")) return;
+      if (roomRef) roomRef.off();
+      localStorage.removeItem(SESSION_KEY);
+      session = null;
+      roomData = null;
+      codeVisible = false;
+      document.getElementById("mainShell").style.display = "none";
+      document.getElementById("bottomNav").classList.add("hidden");
+      document.getElementById("onboardingScreen").classList.remove("hidden");
+    }
+
+    function cleanupExpiredReceipts() {
+      if (!roomData || !Array.isArray(roomData.shoppingLists)) return false;
+      const now = Date.now();
+      let mutated = false;
+
+      roomData.shoppingLists.forEach(list => {
+        if (list.closed && list.hasReceipt && list.receiptCreatedAt) {
+          if (now - Number(list.receiptCreatedAt) >= SEVEN_DAYS_MS) {
+            list.hasReceipt = false;
+            list.receiptExpired = true;
+            list.receiptPhoto = null;
+            delete receiptCache[list.id];
+            if (db && session && session.roomCode) {
+              db.ref(`MyFamilyApp/receipts/${session.roomCode}/${list.id}`).remove().catch(() => {});
+            }
+            mutated = true;
+          }
+        }
+      });
+
+      return mutated;
+    }
+
+    function startAppSession() {
+      if (!session || !session.roomCode) return;
+      document.getElementById("onboardingScreen").classList.add("hidden");
+      document.getElementById("mainShell").style.display = "flex";
+      document.getElementById("bottomNav").classList.remove("hidden");
+
+      if (roomRef) roomRef.off();
+      roomRef = db.ref(`MyFamilyApp/rooms/${session.roomCode}`);
+      roomRef.on("value", async (snapshot) => {
+        const val = snapshot.val();
+        if (!val) {
+          showToast("Кімнату не знайдено або видалено");
+          return;
+        }
+
+        if (val.members && !val.members[session.userId]) {
+          showToast("Вас видалено з цього сімейного простору");
+          if (roomRef) roomRef.off();
+          localStorage.removeItem(SESSION_KEY);
+          session = null;
+          roomData = null;
+          document.getElementById("mainShell").style.display = "none";
+          document.getElementById("bottomNav").classList.add("hidden");
+          document.getElementById("onboardingScreen").classList.remove("hidden");
+          return;
+        }
+
+        roomData = {
+          code: val.code || session.roomCode,
+          title: val.title || "Моя сім'я",
+          members: val.members || {},
+          feed: Array.isArray(val.feed) ? val.feed : [],
+          shoppingLists: Array.isArray(val.shoppingLists) ? val.shoppingLists : [],
+          transactions: Array.isArray(val.transactions) ? val.transactions : [],
+          coupons: Array.isArray(val.coupons) ? val.coupons : []
+        };
+
+        const liveTgId = getCurrentTelegramId();
+        const me = roomData.members[session.userId];
+        let needMemberPatch = false;
+        if (me) {
+          session.userName = me.name || session.userName;
+          session.userAvatar = me.avatar || session.userAvatar || "👨🏻";
+          localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+          if (liveTgId && me.tgId !== liveTgId) {
+            me.tgId = liveTgId;
+            needMemberPatch = true;
+          }
+        }
+
+        const expiredChanged = cleanupExpiredReceipts();
+        renderAll();
+        if (expiredChanged || needMemberPatch) {
+          await syncRoom();
+        }
+      });
+    }
+
+    async function syncRoom() {
+      if (!roomRef || !roomData) return;
+      try {
+        await roomRef.set(sanitizeForFirebase(roomData));
+      } catch (e) {
+        console.error("Sync error:", e);
+        showToast("Помилка збереження в Firebase");
+      }
+    }
+
+    function pushFeed(icon, bg, text) {
+      if (!roomData) return;
+      const timeStr = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+      roomData.feed.unshift({
+        id: Date.now(),
+        icon,
+        bg,
+        author: session.userName,
+        text,
+        time: `Сьогодні, ${timeStr}`
+      });
+      if (roomData.feed.length > 30) roomData.feed.length = 30;
+    }
+
+    // Navigation
+    function switchTab(tab) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById("screen-" + tab).classList.add("active");
+      document.querySelectorAll(".nav-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.tab === tab);
+      });
+      const mainContent = document.getElementById("mainContent");
+      if (mainContent) mainContent.scrollTop = 0;
+      if (tab === "profile") {
+        renderProfileTab();
+      }
+    }
+
+    // Profile & Avatar Settings
+    function renderProfileTab() {
+      if (!session) return;
+      draftAvatar = session.userAvatar || "👨🏻";
+      document.getElementById("profileBigAvatar").textContent = draftAvatar;
+      document.getElementById("profileDisplayName").textContent = session.userName;
+      const tgId = getCurrentTelegramId();
+      document.getElementById("profileTgStatus").textContent = tgId
+        ? "Telegram сповіщення: підключено ✅"
+        : "Відкрийте через Telegram для push-сповіщень";
+      document.getElementById("profileNameInput").value = session.userName;
+
+      document.getElementById("avatarPicker").innerHTML = AVATAR_CHOICES.map(av => `
+        <button type="button" class="avatar-option ${av === draftAvatar ? "selected" : ""}" onclick="selectDraftAvatar('${av}')">
+          ${av}
+        </button>
+      `).join("");
+    }
+
+    function selectDraftAvatar(av) {
+      draftAvatar = av;
+      document.getElementById("profileBigAvatar").textContent = av;
+      document.querySelectorAll(".avatar-option").forEach(btn => {
+        btn.classList.toggle("selected", btn.textContent.trim() === av);
+      });
+    }
+
+    async function saveProfileSettings() {
+      const newName = document.getElementById("profileNameInput").value.trim();
+      if (!newName) {
+        showToast("Ім'я не може бути порожнім");
+        return;
+      }
+      const avatarToSave = draftAvatar || session.userAvatar || "👨🏻";
+      const liveTgId = getCurrentTelegramId();
+
+      session.userName = newName;
+      session.userAvatar = avatarToSave;
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+
+      if (roomData && roomData.members && roomData.members[session.userId]) {
+        roomData.members[session.userId].name = newName;
+        roomData.members[session.userId].avatar = avatarToSave;
+        if (liveTgId) roomData.members[session.userId].tgId = liveTgId;
+        await syncRoom();
+      }
+      renderAll();
+      renderProfileTab();
+      showToast("Профіль оновлено!");
+    }
+
+    // Family Admin & Invite Link
+    function openAdminModal() {
+      if (!roomData) return;
+      renderAdminMembers();
+      document.getElementById("adminModal").classList.add("open");
+    }
+
+    function buildTelegramInviteLink() {
+      if (!session || !session.roomCode) return "https://t.me/AppsBySTIGLY_BOT/app1";
+      return `https://t.me/AppsBySTIGLY_BOT/app1?startapp=${encodeURIComponent(session.roomCode)}`;
+    }
+
+    function inviteViaTelegram() {
+      if (!session || !session.roomCode) return;
+      const inviteUrl = buildTelegramInviteLink();
+      const inviteText = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»! Код кімнати: ${session.roomCode}`;
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(inviteText)}`;
+
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, "_blank");
+      }
+    }
+
+    function renderAdminMembers() {
+      const members = Object.values(roomData.members || {}).filter(Boolean);
+      document.getElementById("adminMembersList").innerHTML = members.map(m => {
+        const isSelf = m.id === session.userId;
+        return `
+          <div class="tx-item">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="avatar" style="width:38px; height:38px; font-size:19px; background:var(--surface-soft);">${m.avatar || "👤"}</div>
+              <div>
+                <div style="font-weight:750; font-size:14px;">${m.name}</div>
+                <div class="section-sub">${isSelf ? "Це ви" : "Учасник сім'ї"}</div>
+              </div>
+            </div>
+            ${isSelf
+              ? `<span class="badge badge-blue">Ви</span>`
+              : `<button class="btn btn-danger" style="padding:7px 11px; font-size:12px;" onclick="removeFamilyMember('${m.id}', '${m.name.replace(/'/g, "\\'")}')">Видалити</button>`
+            }
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function removeFamilyMember(memberId, memberName) {
+      if (!roomData || memberId === session.userId) return;
+      if (!confirm(`Видалити учасника «${memberName}» із сімейного простору?`)) return;
+
+      delete roomData.members[memberId];
+      pushFeed("🛡️", "#FDE8E8", `видалив(ла) учасника «${memberName}» з простору`);
+      await syncRoom();
+      renderAdminMembers();
+      showToast(`Учасника «${memberName}» видалено`);
+    }
+
+    // Secret Code
+    function toggleRoomCode() {
+      codeVisible = !codeVisible;
+      renderCodeBox();
+    }
+
+    function renderCodeBox() {
+      const el = document.getElementById("roomCodeDisplay");
+      const svg = document.getElementById("eyeIconSvg");
+      if (!el || !session) return;
+      el.textContent = codeVisible ? session.roomCode : "••••••";
+      svg.innerHTML = codeVisible
+        ? `<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>`
+        : `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>`;
+    }
+
+    function copyInviteLink() {
+      if (!session) return;
+      const inviteUrl = buildTelegramInviteLink();
+      const text = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»!\nКод кімнати: ${session.roomCode}\nПосилання: ${inviteUrl}`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      showToast("Запрошення скопійовано в буфер!");
+    }
+
+    // Feed
+    async function addNewsPost() {
+      const input = document.getElementById("newsInput");
+      const text = input.value.trim();
+      if (!text || !roomData) return;
+      pushFeed("💬", "#FCEEC7", `написав(ла): «${text}»`);
+      input.value = "";
+      await syncRoom();
+    }
+
+    // Shopping Lists
+    async function createShoppingList() {
+      const input = document.getElementById("newListNameInput");
+      const name = input.value.trim();
+      if (!name || !roomData) {
+        showToast("Введіть назву списку покупок");
+        return;
+      }
+      const newList = {
+        id: Date.now(),
+        name,
+        createdBy: session.userName,
+        closed: false,
+        items: [],
+        hasReceipt: false,
+        receiptCreatedAt: null,
+        receiptExpired: false,
+        totalAmount: 0
+      };
+      roomData.shoppingLists.unshift(newList);
+      selectedListId = newList.id;
+      pushFeed("📝", "#FADFD2", `створив(ла) новий список покупок: «${name}»`);
+      input.value = "";
+      await syncRoom();
+      await notifyPartnersInTelegram(`🛒 ${session.userName} створив(ла) новий список покупок: «${name}»`);
+      showToast(`Список «${name}» створено`);
+    }
+
+    function selectShoppingList(id) {
+      selectedListId = id;
+      renderShopping();
+    }
+
+    async function addItemToActiveList() {
+      const input = document.getElementById("addShopItemInput");
+      if (!input) return;
+      const itemName = input.value.trim();
+      if (!itemName || !roomData) return;
+
+      const list = roomData.shoppingLists.find(l => l.id === selectedListId && !l.closed);
+      if (!list) return;
+      if (!Array.isArray(list.items)) list.items = [];
+
+      list.items.unshift({
+        id: Date.now(),
+        name: itemName,
+        by: session.userName,
+        done: false,
+        doneBy: null
+      });
+      input.value = "";
+      await syncRoom();
+    }
+
+    async function toggleListItem(listId, itemId) {
+      const list = roomData.shoppingLists.find(l => l.id === listId);
+      if (!list || list.closed || !Array.isArray(list.items)) return;
+      const item = list.items.find(i => i.id === itemId);
+      if (!item) return;
+      item.done = !item.done;
+      item.doneBy = item.done ? session.userName : null;
+      await syncRoom();
+    }
+
+    async function deleteShoppingList(listId) {
+      const list = roomData.shoppingLists.find(l => l.id === listId);
+      if (!list) return;
+      if (!confirm(`Видалити список «${list.name}»?`)) return;
+
+      if (db && session && session.roomCode) {
+        db.ref(`MyFamilyApp/receipts/${session.roomCode}/${listId}`).remove().catch(() => {});
+      }
+      delete receiptCache[listId];
+
+      roomData.shoppingLists = roomData.shoppingLists.filter(l => l.id !== listId);
+      if (selectedListId === listId) selectedListId = null;
+      await syncRoom();
+      showToast("Список видалено");
+    }
+
+    function openCloseListModal(listId) {
+      const list = roomData.shoppingLists.find(l => l.id === listId);
+      if (!list) return;
+      closingListId = listId;
+      validatedReceiptBase64 = null;
+      document.getElementById("closeListModalSubtitle").textContent = `Список: «${list.name}». Фото чека зберігатиметься 7 днів.`;
+      document.getElementById("receiptFileInput").value = "";
+      document.getElementById("receiptTotalAmount").value = "";
+      document.getElementById("receiptPreviewImg").style.display = "none";
+      document.getElementById("closeListModal").classList.add("open");
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove("open");
+    }
+
+    function handleReceiptFileChange(event) {
+      const file = event.target.files && event.target.files[0];
+      validatedReceiptBase64 = null;
+      const preview = document.getElementById("receiptPreviewImg");
+      preview.style.display = "none";
+
+      if (!file) return;
+
+      const allowedMimes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif"];
+      const extOk = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
+      if (!allowedMimes.includes(file.type.toLowerCase()) && !extOk) {
+        event.target.value = "";
+        showToast("Помилка: дозволені лише фотографії (JPG, PNG, WEBP)!");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+          const maxSide = 760;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxSide || h > maxSide) {
+            if (w > h) {
+              h = Math.round((h * maxSide) / w);
+              w = maxSide;
+            } else {
+              w = Math.round((w * maxSide) / h);
+              h = maxSide;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          validatedReceiptBase64 = canvas.toDataURL("image/jpeg", 0.68);
+          preview.src = validatedReceiptBase64;
+          preview.style.display = "block";
+        };
+        img.onerror = function () {
+          event.target.value = "";
+          validatedReceiptBase64 = null;
+          showToast("Файл пошкоджений або не є зображенням!");
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function confirmCloseShoppingList() {
+      if (!validatedReceiptBase64) {
+        showToast("Обов'язково прикріпіть дійсне фото чека!");
+        return;
+      }
+      const list = roomData.shoppingLists.find(l => l.id === closingListId);
+      if (!list) return;
+
+      const amount = parseFloat(document.getElementById("receiptTotalAmount").value) || 0;
+      const createdAt = Date.now();
+
+      try {
+        await db.ref(`MyFamilyApp/receipts/${session.roomCode}/${list.id}`).set(validatedReceiptBase64);
+        receiptCache[list.id] = validatedReceiptBase64;
+
+        list.closed = true;
+        list.closedBy = session.userName;
+        list.closedAt = new Date().toLocaleDateString("uk-UA");
+        list.hasReceipt = true;
+        list.receiptCreatedAt = createdAt;
+        list.receiptExpired = false;
+        list.receiptPhoto = null;
+        list.totalAmount = amount;
+
+        if (amount > 0) {
+          roomData.transactions.unshift({
+            id: Date.now(),
+            type: "expense",
+            title: `Чек: ${list.name}`,
+            category: "Продукти",
+            amount: amount,
+            by: session.userName,
+            date: "Сьогодні"
+          });
+        }
+
+        pushFeed("🧾", "#DFF0E3", `закрив(ла) список «${list.name}» з фото чека${amount > 0 ? ` (${amount.toLocaleString("uk-UA")} грн)` : ""}`);
+        selectedListId = null;
+        closeModal("closeListModal");
+        await syncRoom();
+        await notifyPartnersInTelegram(`🧾 ${session.userName} закрив(ла) покупки «${list.name}» та додав(ла) фото чека${amount > 0 ? ` (${amount.toLocaleString("uk-UA")} грн)` : ""}.`);
+        showToast("Список закрито! Чек зберігатиметься 7 днів.");
+      } catch (err) {
+        console.error(err);
+        showToast("Не вдалося завантажити фото чека");
+      }
+    }
+
+    async function openReceiptViewer(listId) {
+      const list = roomData.shoppingLists.find(l => l.id === listId);
+      if (!list) return;
+
+      if (list.receiptCreatedAt && Date.now() - Number(list.receiptCreatedAt) >= SEVEN_DAYS_MS) {
+        list.hasReceipt = false;
+        list.receiptExpired = true;
+        delete receiptCache[listId];
+        db.ref(`MyFamilyApp/receipts/${session.roomCode}/${listId}`).remove().catch(() => {});
+        await syncRoom();
+        showToast("Термін зберігання фото чека (7 днів) минув");
+        return;
+      }
+
+      const modal = document.getElementById("viewReceiptModal");
+      const titleEl = document.getElementById("viewReceiptTitle");
+      const loaderEl = document.getElementById("receiptLoaderBox");
+      const imgEl = document.getElementById("viewReceiptFullImg");
+
+      titleEl.textContent = `Чек: ${list.name}`;
+      imgEl.style.display = "none";
+      loaderEl.style.display = "block";
+      loaderEl.textContent = "Завантаження фото чека...";
+      modal.classList.add("open");
+
+      if (receiptCache[listId]) {
+        loaderEl.style.display = "none";
+        imgEl.src = receiptCache[listId];
+        imgEl.style.display = "block";
+        return;
+      }
+
+      try {
+        const snap = await db.ref(`MyFamilyApp/receipts/${session.roomCode}/${listId}`).once("value");
+        const dataUrl = snap.val();
+        if (!dataUrl) {
+          loaderEl.textContent = "Фото чека не знайдено або вже видалено.";
+          return;
+        }
+        receiptCache[listId] = dataUrl;
+        loaderEl.style.display = "none";
+        imgEl.src = dataUrl;
+        imgEl.style.display = "block";
+      } catch (err) {
+        console.error(err);
+        loaderEl.textContent = "Помилка завантаження фото чека.";
+      }
+    }
+
+    // Budget
+    async function addTransaction() {
+      const type = document.getElementById("txType").value;
+      const amount = parseFloat(document.getElementById("txAmount").value);
+      const title = document.getElementById("txTitle").value.trim();
+      const category = document.getElementById("txCategory").value;
+
+      if (!amount || amount <= 0 || !title) {
+        showToast("Вкажіть суму та опис операції");
+        return;
+      }
+
+      roomData.transactions.unshift({
+        id: Date.now(),
+        type,
+        title,
+        category: type === "income" ? "Зарплата" : category,
+        amount,
+        by: session.userName,
+        date: "Сьогодні"
+      });
+
+      const sign = type === "income" ? "+" : "−";
+      pushFeed(
+        type === "income" ? "💵" : "💳",
+        type === "income" ? "#DFF0E3" : "#FADFD2",
+        `додав(ла) ${type === "income" ? "заробіток" : "витрату"}: ${title} (${sign}${amount.toLocaleString("uk-UA")} грн)`
+      );
+
+      document.getElementById("txAmount").value = "";
+      document.getElementById("txTitle").value = "";
+      await syncRoom();
+      showToast("Запис збережено в бюджеті");
+    }
+
+    // Coupons
+    function getPartnerMember() {
+      if (!roomData || !roomData.members) return null;
+      return Object.values(roomData.members).find(m => m && m.id !== session.userId) || null;
+    }
+
+    async function createCoupon() {
+      const emoji = document.getElementById("couponEmoji").value;
+      const title = document.getElementById("couponTitle").value.trim();
+      const desc = document.getElementById("couponDesc").value.trim() || "Персональна приємна послуга для тебе.";
+
+      if (!title) {
+        showToast("Введіть назву купона");
+        return;
+      }
+
+      const partner = getPartnerMember();
+      if (!partner) {
+        showToast("Спочатку запросіть партнера в кімнату за кодом!");
+        return;
+      }
+
+      const bgs = ["#FDF0E9", "#EDF7EF", "#F3EFFD", "#EBF4FC"];
+      roomData.coupons.unshift({
+        id: Date.now(),
+        emoji,
+        title,
+        desc,
+        fromId: session.userId,
+        fromName: session.userName,
+        toId: partner.id,
+        toName: partner.name,
+        bg: bgs[Math.floor(Math.random() * bgs.length)],
+        used: false,
+        usedAt: null,
+        seenUsedBySender: false
+      });
+
+      pushFeed("🎟️", "#EAE3FA", `надіслав(ла) персональний купон для ${partner.name}`);
+      document.getElementById("couponTitle").value = "";
+      document.getElementById("couponDesc").value = "";
+      await syncRoom();
+
+      if (partner.tgId && db) {
+        await db.ref("MyFamilyApp/notifications").push({
+          targetTgId: Number(partner.tgId),
+          text: `🎟️ ${session.userName} подарував(ла) вам купон «${title}» ${emoji}!\nЗайдіть у «Моя сім'я», щоб переглянути.`,
+          roomCode: session.roomCode,
+          createdAt: Date.now()
+        });
+      }
+
+      showToast(`Купон надіслано для ${partner.name}!`);
+    }
+
+    async function redeemCoupon(couponId) {
+      const coupon = roomData.coupons.find(c => c.id === couponId);
+      if (!coupon || coupon.used) return;
+      coupon.used = true;
+      coupon.usedAt = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+      coupon.seenUsedBySender = false;
+
+      pushFeed("✨", "#FADFD2", `активував(ла) купон «${coupon.title}» ${coupon.emoji}`);
+      await syncRoom();
+
+      const sender = roomData.members && roomData.members[coupon.fromId];
+      if (sender && sender.tgId && db) {
+        await db.ref("MyFamilyApp/notifications").push({
+          targetTgId: Number(sender.tgId),
+          text: `✨ ${session.userName} використав(ла) ваш купон «${coupon.title}» ${coupon.emoji}!`,
+          roomCode: session.roomCode,
+          createdAt: Date.now()
+        });
+      }
+
+      showToast(`Купон «${coupon.title}» використано!`);
+    }
+
+    async function deleteCoupon(couponId) {
+      const coupon = roomData.coupons.find(c => c.id === couponId);
+      if (!coupon) return;
+      if (!confirm(`Видалити купон «${coupon.title}»?`)) return;
+      roomData.coupons = roomData.coupons.filter(c => c.id !== couponId);
+      await syncRoom();
+      showToast("Купон видалено");
+    }
+
+    function setCouponTab(tab) {
+      couponSubTab = tab;
+      document.getElementById("tabMyCoupons").classList.toggle("active", tab === "received");
+      document.getElementById("tabSentCoupons").classList.toggle("active", tab === "sent");
+      renderCoupons();
+    }
+
+    async function acknowledgeCouponAlert() {
+      if (!roomData || !session) return;
+      let changed = false;
+      roomData.coupons.forEach(c => {
+        if (c.fromId === session.userId && c.used && !c.seenUsedBySender) {
+          c.seenUsedBySender = true;
+          changed = true;
+        }
+      });
+      switchTab("coupons");
+      setCouponTab("sent");
+      if (changed) await syncRoom();
+    }
+
+    // Master Render
+    function renderAll() {
+      if (!roomData || !session) return;
+
+      document.getElementById("headerFamilyTitle").textContent = roomData.title;
+      document.getElementById("currentUserLabel").textContent = session.userName;
+      document.getElementById("headerUserAvatar").textContent = session.userAvatar || "👨🏻";
+      renderCodeBox();
+
+      const membersArr = Object.values(roomData.members || {}).filter(Boolean);
+      document.getElementById("membersCountBadge").textContent = `${membersArr.length} ${membersArr.length === 1 ? "учасник" : "учасники"}`;
+      document.getElementById("membersRow").innerHTML = membersArr.map((m, idx) => `
+        <div class="member">
+          <div class="avatar" style="background:${idx % 2 === 0 ? "#D9EAF7" : "#FADFD2"};">
+            ${m.avatar || (idx % 2 === 0 ? "👨🏻" : "👩🏻")}
+          </div>
+          <span>${m.name}</span>
+        </div>
+      `).join("") + (membersArr.length < 2
+        ? `<div style="font-size:12px; color:var(--muted); line-height:1.35;">Поділіться кодом кімнати з партнером, щоб об'єднатися.</div>`
+        : `<div style="font-size:12px; color:var(--muted); line-height:1.35;">Спільні списки, бюджет та купони синхронізуються миттєво.</div>`);
+
+      const unseenUsed = roomData.coupons.filter(
+        c => c.fromId === session.userId && c.used && !c.seenUsedBySender
+      );
+      const alertEl = document.getElementById("couponUsedAlert");
+      if (unseenUsed.length > 0) {
+        alertEl.classList.remove("hidden");
+        const latest = unseenUsed[0];
+        document.getElementById("couponAlertText").textContent =
+          `${latest.toName} використав(ла) «${latest.title}» ${latest.emoji}`;
+      } else {
+        alertEl.classList.add("hidden");
+      }
+
+      document.getElementById("feedList").innerHTML = roomData.feed.length
+        ? roomData.feed.map(item => `
+          <div class="feed-item">
+            <div class="feed-icon" style="background:${item.bg};">${item.icon}</div>
+            <div class="feed-body">
+              <div><strong>${item.author}</strong> ${item.text}</div>
+              <div class="feed-time">${item.time}</div>
+            </div>
+          </div>
+        `).join("")
+        : `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Стрічка новин поки порожня</div>`;
+
+      renderShopping();
+      renderBudget();
+      renderCoupons();
+    }
+
+    function renderShopping() {
+      const openLists = roomData.shoppingLists.filter(l => !l.closed);
+      const closedLists = roomData.shoppingLists.filter(l => l.closed);
+
+      document.getElementById("hubListsCount").textContent = `${openLists.length} активних`;
+      document.getElementById("hubListsSub").textContent = openLists.length
+        ? `Актуально: «${openLists[0].name}»`
+        : "Немає відкритих списків";
+
+      if (openLists.length > 0 && !openLists.some(l => l.id === selectedListId)) {
+        selectedListId = openLists[0].id;
+      }
+
+      document.getElementById("shoppingListTabs").innerHTML = openLists.map(l => `
+        <button class="list-chip ${l.id === selectedListId ? "active" : ""}" onclick="selectShoppingList(${l.id})">
+          🛒 ${l.name} (${Array.isArray(l.items) ? l.items.length : 0})
+        </button>
+      `).join("");
+
+      const activeList = openLists.find(l => l.id === selectedListId);
+      const container = document.getElementById("activeListContainer");
+
+      if (!activeList) {
+        container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Створіть список покупок вище, щоб додавати товари</div>`;
+      } else {
+        const items = Array.isArray(activeList.items) ? activeList.items : [];
+        const todo = items.filter(i => !i.done);
+        const done = items.filter(i => i.done);
+
+        container.innerHTML = `
+          <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <div class="section-header">
+              <div>
+                <div class="section-title">${activeList.name}</div>
+                <div class="section-sub">Створив(ла): ${activeList.createdBy}</div>
+              </div>
+              <button class="icon-btn danger" title="Видалити список" onclick="deleteShoppingList(${activeList.id})">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                </svg>
+              </button>
+            </div>
+
+            <div class="input-row">
+              <input type="text" id="addShopItemInput" placeholder="Додати товар у список..." onkeydown="if(event.key==='Enter') addItemToActiveList()" />
+              <button class="btn btn-primary" onclick="addItemToActiveList()">+</button>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              ${todo.map(item => `
+                <div class="shop-item" onclick="toggleListItem(${activeList.id}, ${item.id})">
+                  <div class="shop-left">
+                    <div class="checkbox"></div>
+                    <div>
+                      <div class="shop-name">${item.name}</div>
+                      <div class="shop-sub">Додав(ла): ${item.by}</div>
+                    </div>
+                  </div>
+                  <span class="badge badge-peach">${item.by}</span>
+                </div>
+              `).join("")}
+
+              ${done.map(item => `
+                <div class="shop-item done" onclick="toggleListItem(${activeList.id}, ${item.id})">
+                  <div class="shop-left">
+                    <div class="checkbox">✓</div>
+                    <div>
+                      <div class="shop-name">${item.name}</div>
+                      <div class="shop-sub">Купив(ла): ${item.doneBy || ""}</div>
+                    </div>
+                  </div>
+                  <span class="badge badge-green">Куплено</span>
+                </div>
+              `).join("")}
+
+              ${items.length === 0 ? `<div style="text-align:center; color:var(--muted); font-size:13px; padding:8px;">Поки що немає позицій</div>` : ""}
+            </div>
+
+            <button class="btn btn-green btn-full" onclick="openCloseListModal(${activeList.id})">
+              📸 Закрити список і додати фото чека
+            </button>
+          </div>
+        `;
+      }
+
+      document.getElementById("closedListsContainer").innerHTML = closedLists.length
+        ? closedLists.map(l => {
+          const hasPhoto = Boolean(l.hasReceipt);
+          return `
+            <div class="tx-item">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                ${hasPhoto ? `
+                  <button class="icon-btn receipt-btn" title="Відкрити фото чека" onclick="openReceiptViewer(${l.id})">
+                    🧾
+                  </button>
+                ` : ""}
+                <div style="min-width:0;">
+                  <div style="font-weight:750; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${l.name}</div>
+                  <div style="font-size:11px; color:var(--muted);">
+                    Закрив(ла): ${l.closedBy || ""} • ${l.closedAt || ""}
+                    ${l.totalAmount > 0 ? ` • <strong>${l.totalAmount.toLocaleString("uk-UA")} грн</strong>` : ""}
+                    ${l.receiptExpired ? ` • <em>фото видалено (7 днів)</em>` : ""}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                ${hasPhoto ? `<button class="btn btn-soft" style="padding:7px 10px; font-size:12px;" onclick="openReceiptViewer(${l.id})">Чек</button>` : ""}
+                <button class="icon-btn danger" title="Видалити з архіву" onclick="deleteShoppingList(${l.id})">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("")
+        : `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Закритих списків із чеками ще немає</div>`;
+    }
+
+    function renderBudget() {
+      const income = roomData.transactions.filter(t => t.type === "income").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const expense = roomData.transactions.filter(t => t.type === "expense").reduce((s, t) => s + Number(t.amount || 0), 0);
+      const balance = income - expense;
+      const pct = income > 0 ? Math.max(0, Math.min(100, Math.round((balance / income) * 100))) : 0;
+
+      document.getElementById("budgetTotal").textContent = `${balance.toLocaleString("uk-UA")} грн`;
+      document.getElementById("budgetIncome").textContent = `+${income.toLocaleString("uk-UA")} грн`;
+      document.getElementById("budgetExpense").textContent = `-${expense.toLocaleString("uk-UA")} грн`;
+      document.getElementById("budgetPercent").textContent = `${pct}%`;
+      document.getElementById("budgetBar").style.width = `${pct}%`;
+
+      document.getElementById("hubBalance").textContent = `${balance.toLocaleString("uk-UA")} грн`;
+      document.getElementById("hubBudgetSub").textContent = income > 0 ? `Залишок ${pct}%` : "Додайте заробітки";
+
+      const catTotals = {};
+      roomData.transactions.filter(t => t.type === "expense").forEach(t => {
+        catTotals[t.category] = (catTotals[t.category] || 0) + Number(t.amount || 0);
+      });
+      document.getElementById("categorySummary").innerHTML = Object.entries(catTotals).map(([cat, sum]) => `
+        <div class="cat-pill">
+          <div style="color:var(--muted); margin-bottom:2px;">${cat}</div>
+          <div style="font-weight:800; font-size:13px;">${sum.toLocaleString("uk-UA")} ₴</div>
+        </div>
+      `).join("");
+
+      document.getElementById("txList").innerHTML = roomData.transactions.length
+        ? roomData.transactions.map(t => `
+          <div class="tx-item">
+            <div>
+              <div style="font-weight:700; font-size:14px;">${t.title}</div>
+              <div style="font-size:11px; color:var(--muted);">${t.date} • ${t.category} • ${t.by}</div>
+            </div>
+            <div style="font-weight:800; font-size:14px; color:${t.type === "income" ? "var(--green-text)" : "var(--peach-text)"};">
+              ${t.type === "income" ? "+" : "-"}${Number(t.amount).toLocaleString("uk-UA")} грн
+            </div>
+          </div>
+        `).join("")
+        : `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Операцій поки немає</div>`;
+    }
+
+    function renderCoupons() {
+      const myReceived = roomData.coupons.filter(c => c.toId === session.userId);
+      const mySent = roomData.coupons.filter(c => c.fromId === session.userId);
+
+      const availableForMe = myReceived.filter(c => !c.used).length;
+      document.getElementById("hubMyCouponsCount").textContent = `${availableForMe} доступно`;
+      document.getElementById("tabMyCoupons").textContent = `Мої купони (${myReceived.length})`;
+      document.getElementById("tabSentCoupons").textContent = `Надіслані (${mySent.length})`;
+
+      const listToShow = couponSubTab === "received" ? myReceived : mySent;
+      const container = document.getElementById("couponsList");
+
+      if (listToShow.length === 0) {
+        container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">
+          ${couponSubTab === "received"
+            ? "У вас поки немає подарованих купонів від партнера 🎟️"
+            : "Ви ще не надсилали купонів партнеру"}
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = listToShow.map(c => `
+        <div class="coupon-card ${c.used ? "used" : ""}" style="background:${c.bg};">
+          <div class="coupon-top">
+            <div>
+              <span class="badge ${c.used ? "badge-yellow" : "badge-peach"}">
+                ${couponSubTab === "received" ? `Від: ${c.fromName}` : `Для: ${c.toName}`}
+              </span>
+              <div class="coupon-title">${c.title}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <div class="coupon-emoji">${c.emoji}</div>
+              <button class="icon-btn danger" title="Видалити купон" onclick="deleteCoupon(${c.id})">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="coupon-desc">${c.desc}</div>
+
+          ${couponSubTab === "received"
+            ? (c.used
+              ? `<button class="btn btn-soft btn-full" disabled>✓ Використано ${c.usedAt ? `(${c.usedAt})` : ""}</button>`
+              : `<button class="btn btn-primary btn-full" onclick="redeemCoupon(${c.id})">🎟️ Використати купон</button>`)
+            : `<div style="font-size:12px; font-weight:700; color:${c.used ? "var(--green-text)" : "var(--muted)"};">
+                ${c.used ? `✅ Партнер використав купон ${c.usedAt ? `о ${c.usedAt}` : ""}` : "⏳ Очікує активації партнером"}
+              </div>`
+          }
+        </div>
+      `).join("");
+    }
+
+    // Boot
+    detectInviteRoom();
+    if (session && session.roomCode) {
+      startAppSession();
+    }
+  </script>
+</body>
+</html>
