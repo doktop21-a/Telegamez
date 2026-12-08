@@ -960,7 +960,7 @@
               <span class="section-title">Спільний простір</span>
               <div style="display:flex; align-items:center; gap:6px;">
                 <span class="badge badge-green" id="membersCountBadge">1 учасник</span>
-                <button class="btn btn-soft" style="padding:5px 10px; font-size:11px;" onclick="openAdminModal()">⚙️ Адмін</button>
+                <button class="btn btn-soft" style="padding:5px 10px; font-size:11px;" onclick="openAdminModal()" id="adminOpenBtn">⚙️ Адмін</button>
               </div>
             </div>
 
@@ -1166,6 +1166,7 @@
               <div>
                 <div style="font-weight:800; font-size:17px;" id="profileDisplayName">Користувач</div>
                 <div class="section-sub" id="profileTgStatus">Telegram: перевірка...</div>
+                <div class="section-sub" id="profileRoleLabel" style="margin-top:2px; font-weight:650;"></div>
               </div>
             </div>
 
@@ -1221,7 +1222,7 @@
           <span class="section-title">Адміністрування сім'ї</span>
           <button class="icon-btn" onclick="closeModal('adminModal')">✕</button>
         </div>
-        <div class="section-sub">Запросіть партнера в Telegram або керуйте учасниками простору.</div>
+        <div class="section-sub" id="adminModalSub">Запросіть партнера в Telegram або керуйте учасниками простору.</div>
         <button class="btn btn-primary btn-full" onclick="inviteViaTelegram()">
           📨 Запросити через Telegram
         </button>
@@ -1329,6 +1330,39 @@
       return JSON.parse(JSON.stringify(obj, (_, v) => (v === undefined ? null : v)));
     }
 
+    // ===== Власник (супер-адмін) сімейного простору =====
+    // Власник визначається так: room.ownerId (якщо такий учасник існує) →
+    // учасник з role === "owner" → найстаріший учасник за joinedAt (для старих кімнат).
+    let lastServerMembers = {};
+    let lastServerOwnerId = null;
+    let lastServerOwnerTgId = null;
+
+    function resolveRoomOwnerId(room) {
+      const members = (room && room.members) || {};
+      const ids = Object.keys(members).filter(k => members[k]);
+      if (!ids.length) return null;
+      if (room.ownerId && members[room.ownerId]) return room.ownerId;
+      const byRole = ids.find(k => members[k].role === "owner");
+      if (byRole) return byRole;
+      const sorted = ids.slice().sort((a, b) => {
+        const ja = Number(members[a].joinedAt) || Number.MAX_SAFE_INTEGER;
+        const jb = Number(members[b].joinedAt) || Number.MAX_SAFE_INTEGER;
+        if (ja !== jb) return ja - jb;
+        return a < b ? -1 : a > b ? 1 : 0;
+      });
+      return sorted[0];
+    }
+
+    function isRoomOwner() {
+      return !!(roomData && session && roomData.ownerId && roomData.ownerId === session.userId);
+    }
+
+    function requireOwner() {
+      if (isRoomOwner()) return true;
+      showToast("Лише власник сім'ї може змінювати налаштування простору");
+      return false;
+    }
+
     function showToast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -1419,8 +1453,11 @@
       const initialRoom = {
         code: roomCode,
         title: title,
+        ownerId: userId,
+        ownerTgId: tgId,
+        createdAt: Date.now(),
         members: {
-          [userId]: { id: userId, name: name, avatar: avatar, tgId: tgId, joinedAt: Date.now() }
+          [userId]: { id: userId, name: name, avatar: avatar, tgId: tgId, role: "owner", joinedAt: Date.now() }
         },
         feed: [
           {
@@ -1481,6 +1518,14 @@
           const found = Object.values(existing.members).find(
             m => m && ((tgId && m.tgId === tgId) || (m.name && m.name.toLowerCase() === name.toLowerCase()))
           );
+          // Захист облікового запису власника: увійти як власник можна лише з його Telegram,
+          // збіг лише за ім'ям не дає прав власника.
+          const existingOwnerId = resolveRoomOwnerId(existing);
+          const ownerKnownTgId = (existing.members[existingOwnerId] && existing.members[existingOwnerId].tgId) || existing.ownerTgId || null;
+          if (found && found.id === existingOwnerId && ownerKnownTgId && Number(ownerKnownTgId) !== Number(tgId)) {
+            showToast("Це ім'я належить власнику сім'ї. Оберіть інше ім'я");
+            return;
+          }
           if (found) {
             userId = found.id;
             userAvatar = found.avatar || "👩🏻";
@@ -1497,6 +1542,7 @@
             name: name,
             avatar: userAvatar,
             tgId: tgId,
+            role: "member",
             joinedAt: Date.now()
           });
           const feed = Array.isArray(existing.feed) ? existing.feed : [];
@@ -1596,9 +1642,18 @@
           return;
         }
 
+        const resolvedOwnerId = resolveRoomOwnerId(val);
+        const ownerMember = resolvedOwnerId && val.members ? val.members[resolvedOwnerId] : null;
+        lastServerMembers = JSON.parse(JSON.stringify(val.members || {}));
+        lastServerOwnerId = resolvedOwnerId;
+        lastServerOwnerTgId = (ownerMember && ownerMember.tgId) || val.ownerTgId || null;
+
         roomData = {
           code: val.code || session.roomCode,
           title: val.title || "Моя сім'я",
+          ownerId: resolvedOwnerId,
+          ownerTgId: lastServerOwnerTgId,
+          createdAt: val.createdAt || null,
           members: val.members || {},
           feed: Array.isArray(val.feed) ? val.feed : [],
           shoppingLists: Array.isArray(val.shoppingLists) ? val.shoppingLists : [],
@@ -1620,9 +1675,25 @@
           }
         }
 
+        // Міграція старих кімнат: зафіксувати власника, якщо його ще не збережено
+        // (або якщо стара версія застосунку стерла ці поля під час синхронізації).
+        let needOwnerPatch = false;
+        if (resolvedOwnerId) {
+          const om = roomData.members[resolvedOwnerId];
+          if (val.ownerId !== resolvedOwnerId) needOwnerPatch = true;
+          if (om && om.role !== "owner") { om.role = "owner"; needOwnerPatch = true; }
+          if (resolvedOwnerId === session.userId && liveTgId && Number(roomData.ownerTgId) !== Number(liveTgId)) {
+            roomData.ownerTgId = liveTgId;
+            needOwnerPatch = true;
+          }
+          if ((val.ownerTgId || null) !== (roomData.ownerTgId || null)) needOwnerPatch = true;
+          lastServerOwnerTgId = roomData.ownerTgId;
+        }
+
         const expiredChanged = cleanupExpiredReceipts();
         renderAll();
-        if (expiredChanged || needMemberPatch) {
+        if (document.getElementById("adminModal").classList.contains("open")) renderAdminMembers();
+        if (expiredChanged || needMemberPatch || needOwnerPatch) {
           await syncRoom();
         }
       });
@@ -1630,6 +1701,25 @@
 
     async function syncRoom() {
       if (!roomRef || !roomData) return;
+      // Захист від адміністративних змін не власником: учасника не можна видалити,
+      // а власника — змінити. Відновлюємо їх з останнього стану сервера.
+      if (!isRoomOwner()) {
+        roomData.members = roomData.members || {};
+        Object.keys(lastServerMembers).forEach(id => {
+          if (lastServerMembers[id] && !roomData.members[id]) {
+            roomData.members[id] = JSON.parse(JSON.stringify(lastServerMembers[id]));
+          }
+        });
+        if (lastServerOwnerId) roomData.ownerId = lastServerOwnerId;
+        roomData.ownerTgId = lastServerOwnerTgId || null;
+      }
+      if (roomData.ownerId) {
+        Object.keys(roomData.members || {}).forEach(id => {
+          const m = roomData.members[id];
+          if (!m) return;
+          m.role = id === roomData.ownerId ? "owner" : "member";
+        });
+      }
       try {
         await roomRef.set(sanitizeForFirebase(roomData));
       } catch (e) {
@@ -1675,12 +1765,22 @@
         ? "Telegram сповіщення: підключено ✅"
         : "Відкрийте через Telegram для push-сповіщень";
       document.getElementById("profileNameInput").value = session.userName;
+      renderRoleLabel();
 
       document.getElementById("avatarPicker").innerHTML = AVATAR_CHOICES.map(av => `
         <button type="button" class="avatar-option ${av === draftAvatar ? "selected" : ""}" onclick="selectDraftAvatar('${av}')">
           ${av}
         </button>
       `).join("");
+    }
+
+    function renderRoleLabel() {
+      const el = document.getElementById("profileRoleLabel");
+      if (!el) return;
+      const ownerM = roomData && roomData.ownerId && roomData.members ? roomData.members[roomData.ownerId] : null;
+      el.textContent = isRoomOwner()
+        ? "👑 Ви власник сім'ї (супер-адмін)"
+        : (ownerM ? `Учасник сім'ї · власник: ${ownerM.name}` : "Учасник сім'ї");
     }
 
     function selectDraftAvatar(av) {
@@ -1722,30 +1822,64 @@
       document.getElementById("adminModal").classList.add("open");
     }
 
+    function escapeHtml(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
     function renderAdminMembers() {
-      const members = Object.values(roomData.members || {}).filter(Boolean);
+      if (!roomData || !session) return;
+      const owner = isRoomOwner();
+      const ownerId = roomData.ownerId;
+      const members = Object.values(roomData.members || {}).filter(Boolean).sort((a, b) => {
+        if (a.id === ownerId) return -1;
+        if (b.id === ownerId) return 1;
+        return (Number(a.joinedAt) || 0) - (Number(b.joinedAt) || 0);
+      });
+      const ownerMember = ownerId && roomData.members ? roomData.members[ownerId] : null;
+
+      document.getElementById("adminModalSub").textContent = owner
+        ? "Ви власник сім'ї: запрошуйте учасників і керуйте складом простору."
+        : `Керувати учасниками може лише власник сім'ї${ownerMember ? ` — ${ownerMember.name}` : ""}. Ви можете запросити партнера через Telegram.`;
+
       document.getElementById("adminMembersList").innerHTML = members.map(m => {
         const isSelf = m.id === session.userId;
+        const isOwnerRow = m.id === ownerId;
+        const roleText = isOwnerRow ? "👑 Власник сім'ї" : "Учасник сім'ї";
+        let action = "";
+        if (isSelf) {
+          action = `<span class="badge badge-blue">Ви</span>`;
+        } else if (owner && !isOwnerRow) {
+          action = `<button class="btn btn-danger" style="padding:7px 11px; font-size:12px;" onclick="removeFamilyMember('${escapeHtml(m.id)}')">Видалити</button>`;
+        } else if (isOwnerRow) {
+          action = `<span class="badge badge-yellow">Власник</span>`;
+        }
         return `
           <div class="tx-item">
             <div style="display:flex; align-items:center; gap:10px;">
-              <div class="avatar" style="width:38px; height:38px; font-size:19px; background:var(--surface-soft);">${m.avatar || "👤"}</div>
+              <div class="avatar" style="width:38px; height:38px; font-size:19px; background:var(--surface-soft);">${escapeHtml(m.avatar || "👤")}</div>
               <div>
-                <div style="font-weight:750; font-size:14px;">${m.name}</div>
-                <div class="section-sub">${isSelf ? "Це ви" : "Учасник сім'ї"}</div>
+                <div style="font-weight:750; font-size:14px;">${escapeHtml(m.name)}</div>
+                <div class="section-sub">${isSelf ? `${roleText} · це ви` : roleText}</div>
               </div>
             </div>
-            ${isSelf
-              ? `<span class="badge badge-blue">Ви</span>`
-              : `<button class="btn btn-danger" style="padding:7px 11px; font-size:12px;" onclick="removeFamilyMember('${m.id}', '${m.name.replace(/'/g, "\\'")}')">Видалити</button>`
-            }
+            ${action}
           </div>
         `;
       }).join("");
     }
 
-    async function removeFamilyMember(memberId, memberName) {
-      if (!roomData || memberId === session.userId) return;
+    async function removeFamilyMember(memberId) {
+      if (!roomData || !session || memberId === session.userId) return;
+      if (!requireOwner()) return;
+      if (memberId === roomData.ownerId) {
+        showToast("Власника сім'ї не можна видалити");
+        return;
+      }
+      const member = roomData.members && roomData.members[memberId];
+      if (!member) return;
+      const memberName = member.name || "Учасник";
       if (!confirm(`Видалити учасника «${memberName}» із сімейного простору?`)) return;
 
       delete roomData.members[memberId];
@@ -2190,6 +2324,9 @@
       document.getElementById("currentUserLabel").textContent = session.userName;
       document.getElementById("headerUserAvatar").textContent = session.userAvatar || "👨🏻";
       renderCodeBox();
+      const adminBtn = document.getElementById("adminOpenBtn");
+      if (adminBtn) adminBtn.textContent = isRoomOwner() ? "⚙️ Адмін" : "👥 Учасники";
+      renderRoleLabel();
 
       const membersArr = Object.values(roomData.members || {}).filter(Boolean);
       document.getElementById("membersCountBadge").textContent = `${membersArr.length} ${membersArr.length === 1 ? "учасник" : "учасники"}`;
@@ -2198,7 +2335,7 @@
           <div class="avatar" style="background:${idx % 2 === 0 ? "#D9EAF7" : "#FADFD2"};">
             ${m.avatar || (idx % 2 === 0 ? "👨🏻" : "👩🏻")}
           </div>
-          <span>${m.name}</span>
+          <span>${m.id === roomData.ownerId ? "👑 " : ""}${m.name}</span>
         </div>
       `).join("") + (membersArr.length < 2
         ? `<div style="font-size:12px; color:var(--muted); line-height:1.35;">Поділіться кодом кімнати з партнером, щоб об'єднатися.</div>`
