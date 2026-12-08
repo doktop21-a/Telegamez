@@ -2212,6 +2212,127 @@
       return false;
     }
 
+    // ===== Приватні підписи учасників (бачить лише власник сім'ї) =====
+    // Зберігаються окремо від кімнати: MyFamilyApp/ownerNotes/{room}/{memberId}.
+    // Правила бази дозволяють читати/писати їх лише власнику. Копія — у localStorage цього пристрою.
+    let ownerNotes = {};
+    let ownerNotesRef = null;
+    let ownerNotesRoom = null;
+    let ownerNotesCloudOk = true;
+    const OWNER_NOTE_MAX = 40;
+
+    function ownerNotesLocalKey(room) { return `mf_owner_notes_${room}`; }
+
+    function loadOwnerNotesLocal(room) {
+      try {
+        const v = JSON.parse(localStorage.getItem(ownerNotesLocalKey(room)) || "{}");
+        return isPlainObj(v) ? v : {};
+      } catch (_) { return {}; }
+    }
+
+    function saveOwnerNotesLocal() {
+      if (!ownerNotesRoom) return;
+      try { localStorage.setItem(ownerNotesLocalKey(ownerNotesRoom), JSON.stringify(ownerNotes)); } catch (_) {}
+    }
+
+    function stopOwnerNotesSync() {
+      if (ownerNotesRef) ownerNotesRef.off();
+      ownerNotesRef = null;
+      ownerNotesRoom = null;
+      ownerNotes = {};
+    }
+
+    function ensureOwnerNotesSync() {
+      if (!session || !roomData) return;
+      if (!isRoomOwner()) {
+        if (ownerNotesRoom) stopOwnerNotesSync();
+        return;
+      }
+      if (ownerNotesRoom === session.roomCode) return;
+      stopOwnerNotesSync();
+      ownerNotesRoom = session.roomCode;
+      ownerNotes = loadOwnerNotesLocal(ownerNotesRoom);
+      if (!db) return;
+      const room = ownerNotesRoom;
+      ownerNotesRef = db.ref(`MyFamilyApp/ownerNotes/${room}`);
+      ownerNotesRef.on("value", (snap) => {
+        if (ownerNotesRoom !== room) return;
+        ownerNotesCloudOk = true;
+        const cloud = snap.val();
+        const local = loadOwnerNotesLocal(room);
+        const syncedKey = `mf_owner_notes_synced_${room}`;
+        if (isPlainObj(cloud)) {
+          ownerNotes = Object.assign({}, cloud);
+          try { localStorage.setItem(syncedKey, "1"); } catch (_) {}
+        } else if (Object.keys(local).length && localStorage.getItem(syncedKey) !== "1") {
+          // Один раз: у хмарі ще порожньо — перенести підписи, збережені лише на цьому пристрої.
+          ownerNotes = local;
+          ownerNotesRef.set(local).then(() => {
+            try { localStorage.setItem(syncedKey, "1"); } catch (_) {}
+          }).catch(() => {});
+        } else {
+          ownerNotes = {};
+        }
+        saveOwnerNotesLocal();
+        refreshOwnerNoteViews();
+      }, (err) => {
+        // Правила бази ще не оновлено — працюємо лише з локальною копією.
+        console.warn("ownerNotes:", err && err.message);
+        ownerNotesCloudOk = false;
+      });
+      refreshOwnerNoteViews();
+    }
+
+    function refreshOwnerNoteViews() {
+      if (!roomData || !session) return;
+      renderAll();
+      if (document.getElementById("adminModal").classList.contains("open")) renderAdminMembers();
+    }
+
+    // Ім'я для показу: власнику — його приватний підпис (якщо є), усім іншим — звичайне ім'я.
+    function displayName(storedName, memberId) {
+      const fallback = storedName == null ? "" : String(storedName);
+      if (!isRoomOwner() || !ownerNotes) return fallback;
+      if (memberId != null && memberId !== "") {
+        const n = ownerNotes[memberId];
+        return n ? String(n) : fallback;
+      }
+      if (!fallback || !roomData || !roomData.members) return fallback;
+      const matches = Object.keys(roomData.members).filter(k => roomData.members[k] && roomData.members[k].name === fallback);
+      if (matches.length === 1 && ownerNotes[matches[0]]) return String(ownerNotes[matches[0]]);
+      return fallback;
+    }
+
+    function memberDisplayName(m) {
+      if (!m) return "";
+      return displayName(m.name || "Учасник", m.id);
+    }
+
+    async function saveOwnerNote(memberId, value) {
+      if (!requireOwner() || !session) return;
+      const label = String(value || "").replace(/\s+/g, " ").trim().slice(0, OWNER_NOTE_MAX);
+      if ((ownerNotes[memberId] || "") === label) return;
+      if (label) ownerNotes[memberId] = label;
+      else delete ownerNotes[memberId];
+      if (!ownerNotesRoom) ownerNotesRoom = session.roomCode;
+      saveOwnerNotesLocal();
+      refreshOwnerNoteViews();
+      let cloudSaved = false;
+      if (db && ownerNotesCloudOk !== false) {
+        try {
+          const ref = db.ref(`MyFamilyApp/ownerNotes/${session.roomCode}/${memberId}`);
+          await (label ? ref.set(label) : ref.remove());
+          cloudSaved = true;
+        } catch (err) {
+          console.warn("ownerNotes save:", err && err.message);
+          ownerNotesCloudOk = false;
+        }
+      }
+      showToast(label
+        ? (cloudSaved ? "Підпис збережено — його бачите лише ви" : "Підпис збережено на цьому пристрої — його бачите лише ви")
+        : "Підпис прибрано");
+    }
+
     function showToast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -2435,6 +2556,7 @@
       if (!confirm("Вийти з поточного сімейного простору на цьому пристрої?")) return;
       if (roomRef) roomRef.off();
       if (eventsRef) eventsRef.off();
+      stopOwnerNotesSync();
       roomEvents = [];
       pinnedEventId = null;
       localStorage.removeItem(SESSION_KEY);
@@ -2488,6 +2610,7 @@
       document.getElementById("bottomNav").classList.remove("hidden");
 
       if (roomRef) roomRef.off();
+      stopOwnerNotesSync();
       startEventsSync();
       roomRef = db.ref(`MyFamilyApp/rooms/${session.roomCode}`);
       roomRef.on("value", async (snapshot) => {
@@ -2501,6 +2624,7 @@
           showToast("Вас видалено з цього сімейного простору");
           if (roomRef) roomRef.off();
           if (eventsRef) eventsRef.off();
+          stopOwnerNotesSync();
           localStorage.removeItem(SESSION_KEY);
           session = null;
           roomData = null;
@@ -2561,6 +2685,7 @@
         }
 
         const expiredChanged = cleanupExpiredReceipts();
+        ensureOwnerNotesSync();
         renderAll();
         if (document.getElementById("adminModal").classList.contains("open")) renderAdminMembers();
         if (expiredChanged || needMemberPatch || needOwnerPatch) {
@@ -2784,7 +2909,7 @@
               <div class="event-title">${isPinned ? "📌 " : ""}${escapeHtml(ev.title)}</div>
               <div class="event-when">📅 ${escapeHtml(formatEventWhen(ev))} · ${escapeHtml(eventCountdown(ev))}</div>
               ${ev.desc ? `<div style="font-size:13px; line-height:1.45; margin-top:6px; white-space:pre-wrap; word-break:break-word;">${escapeHtml(ev.desc)}</div>` : ""}
-              <div class="event-when" style="font-weight:500; margin-top:4px;">Додав(ла): ${escapeHtml(ev.byName || "")}</div>
+              <div class="event-when" style="font-weight:500; margin-top:4px;">Додав(ла): ${escapeHtml(displayName(ev.byName || "", ev.byId))}</div>
             </div>
           </div>
           <div class="event-actions">
@@ -2935,6 +3060,7 @@
         icon,
         bg,
         author: session.userName,
+        authorId: session.userId,
         text,
         time: `Сьогодні, ${timeStr}`
       });
@@ -3061,19 +3187,36 @@
         } else if (isOwnerRow) {
           action = `<span class="badge badge-yellow">Власник</span>`;
         }
+        const note = owner && !isSelf ? (ownerNotes[m.id] || "") : "";
+        const nameHtml = note
+          ? `${escapeHtml(note)} <span style="font-weight:500; color:var(--muted); font-size:12px;">(${escapeHtml(m.name || "Учасник")})</span>`
+          : escapeHtml(m.name || "Учасник");
+        const noteEditor = owner && !isSelf ? `
+            <div style="display:flex; gap:6px; align-items:center; margin-top:8px;">
+              <input type="text" maxlength="${OWNER_NOTE_MAX}" data-note-member="${escapeHtml(m.id)}"
+                value="${escapeHtml(note)}" placeholder="🔒 Ваш підпис, напр. «Кохана»"
+                style="flex:1; min-width:0; padding:8px 10px; font-size:13px;"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
+                onchange="saveOwnerNote(this.dataset.noteMember, this.value)">
+            </div>` : "";
         return `
-          <div class="tx-item">
-            <div style="display:flex; align-items:center; gap:10px;">
-              <div class="avatar" style="width:38px; height:38px; font-size:19px; background:var(--surface-soft);">${escapeHtml(m.avatar || "👤")}</div>
-              <div>
-                <div style="font-weight:750; font-size:14px;">${escapeHtml(m.name)}</div>
-                <div class="section-sub">${isSelf ? `${roleText} · це ви` : roleText}</div>
+          <div class="tx-item" style="flex-direction:column; align-items:stretch;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                <div class="avatar" style="width:38px; height:38px; font-size:19px; background:var(--surface-soft);">${escapeHtml(m.avatar || "👤")}</div>
+                <div style="min-width:0;">
+                  <div style="font-weight:750; font-size:14px;">${nameHtml}</div>
+                  <div class="section-sub">${isSelf ? `${roleText} · це ви` : roleText}</div>
+                </div>
               </div>
+              ${action}
             </div>
-            ${action}
+            ${noteEditor}
           </div>
         `;
-      }).join("");
+      }).join("") + (owner && members.length > 1
+        ? `<div class="section-sub" style="text-align:center;">🔒 Підписи бачите лише ви — іншим учасникам показуються їхні звичайні імена.</div>`
+        : "");
     }
 
     async function removeFamilyMember(memberId) {
@@ -3086,7 +3229,8 @@
       const member = roomData.members && roomData.members[memberId];
       if (!member) return;
       const memberName = member.name || "Учасник";
-      if (!confirm(`Видалити учасника «${memberName}» із сімейного простору?`)) return;
+      const shownName = memberDisplayName(Object.assign({ id: memberId }, member));
+      if (!confirm(`Видалити учасника «${shownName}» із сімейного простору?`)) return;
 
       delete roomData.members[memberId];
       pushFeed("🛡️", "#FDE8E8", `видалив(ла) учасника «${memberName}» з простору`);
@@ -3168,6 +3312,7 @@
         id: Date.now(),
         name: itemName,
         by: session.userName,
+        byId: session.userId,
         done: false,
         doneBy: null
       });
@@ -3182,6 +3327,7 @@
       if (!item) return;
       item.done = !item.done;
       item.doneBy = item.done ? session.userName : null;
+      item.doneById = item.done ? session.userId : null;
       await syncRoom();
     }
 
@@ -3599,7 +3745,7 @@
         return;
       }
       sel.disabled = false;
-      const opts = recipients.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name || "Учасник")}</option>`);
+      const opts = recipients.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(memberDisplayName(m))}</option>`);
       if (recipients.length > 1) opts.unshift(`<option value="">— Оберіть, кому —</option>`);
       sel.innerHTML = opts.join("");
       if (prev && recipients.some(m => m.id === prev)) sel.value = prev;
@@ -3734,9 +3880,9 @@
       document.getElementById("membersRow").innerHTML = membersArr.map((m, idx) => `
         <div class="member">
           <div class="avatar" style="background:${idx % 2 === 0 ? "#D9EAF7" : "#FADFD2"};">
-            ${m.avatar || (idx % 2 === 0 ? "👨🏻" : "👩🏻")}
+            ${escapeHtml(m.avatar || (idx % 2 === 0 ? "👨🏻" : "👩🏻"))}
           </div>
-          <span>${m.id === roomData.ownerId ? "👑 " : ""}${m.name}</span>
+          <span>${m.id === roomData.ownerId ? "👑 " : ""}${escapeHtml(memberDisplayName(m))}</span>
         </div>
       `).join("") + (membersArr.length < 2
         ? `<div style="font-size:12px; color:var(--muted); line-height:1.35;">Поділіться кодом кімнати з партнером, щоб об'єднатися.</div>`
@@ -3750,7 +3896,7 @@
         alertEl.classList.remove("hidden");
         const latest = unseenUsed[0];
         document.getElementById("couponAlertText").textContent =
-          `${latest.toName} використав(ла) «${latest.title}» ${latest.emoji}`;
+          `${displayName(latest.toName, latest.toId)} використав(ла) «${latest.title}» ${latest.emoji}`;
       } else {
         alertEl.classList.add("hidden");
       }
@@ -3760,7 +3906,7 @@
           <div class="feed-item">
             <div class="feed-icon" style="background:${item.bg};">${item.icon}</div>
             <div class="feed-body">
-              <div><strong>${escapeHtml(item.author)}</strong> ${escapeHtml(item.text)}</div>
+              <div><strong>${escapeHtml(displayName(item.author, item.authorId))}</strong> ${escapeHtml(item.text)}</div>
               <div class="feed-time">${item.time}</div>
             </div>
           </div>
@@ -3849,11 +3995,11 @@
                   <div class="shop-left">
                     <div class="checkbox"></div>
                     <div>
-                      <div class="shop-name">${item.name}</div>
-                      <div class="shop-sub">Додав(ла): ${item.by}</div>
+                      <div class="shop-name">${escapeHtml(item.name)}</div>
+                      <div class="shop-sub">Додав(ла): ${escapeHtml(displayName(item.by, item.byId))}</div>
                     </div>
                   </div>
-                  <span class="badge badge-peach">${item.by}</span>
+                  <span class="badge badge-peach">${escapeHtml(displayName(item.by, item.byId))}</span>
                 </div>
               `).join("")}
 
@@ -3924,7 +4070,7 @@
                   ${items.length ? items.map(it => `
                     <div class="closed-item-row">
                       <span>${it.done ? "✅" : "▫️"} ${escapeHtml(it.name)}</span>
-                      <span class="who">${it.done ? `купив(ла): ${escapeHtml(it.doneBy || "")}` : "не куплено"}</span>
+                      <span class="who">${it.done ? `купив(ла): ${escapeHtml(displayName(it.doneBy || "", it.doneById))}` : "не куплено"}</span>
                     </div>
                   `).join("") : `<div style="color:var(--muted);">У списку не було товарів</div>`}
                 </div>` : ""}
@@ -3965,7 +4111,7 @@
           <div class="tx-item">
             <div class="tx-main">
               <div style="font-weight:700; font-size:14px;">${escapeHtml(t.title)}</div>
-              <div style="font-size:11px; color:var(--muted);">${escapeHtml(t.date)} • ${escapeHtml(t.category)} • ${escapeHtml(t.by)}</div>
+              <div style="font-size:11px; color:var(--muted);">${escapeHtml(t.date)} • ${escapeHtml(t.category)} • ${escapeHtml(displayName(t.by, t.byId))}</div>
             </div>
             <div class="tx-right">
               <div style="font-weight:800; font-size:14px; white-space:nowrap; color:${t.type === "income" ? "var(--green-text)" : "var(--peach-text)"};">
@@ -4005,7 +4151,7 @@
           <div class="coupon-top">
             <div>
               <span class="badge ${c.used ? "badge-yellow" : "badge-peach"}">
-                ${couponSubTab === "received" ? `Від: ${escapeHtml(c.fromName)}` : `Для: ${escapeHtml(c.toName)}`}
+                ${couponSubTab === "received" ? `Від: ${escapeHtml(displayName(c.fromName, c.fromId))}` : `Для: ${escapeHtml(displayName(c.toName, c.toId))}`}
               </span>
               <div class="coupon-title">${escapeHtml(c.title)}</div>
             </div>
@@ -4026,7 +4172,7 @@
               ? `<button class="btn btn-soft btn-full" disabled>✓ Використано ${c.usedAt ? `(${c.usedAt})` : ""}</button>`
               : `<button class="btn btn-primary btn-full" onclick="redeemCoupon(${c.id})">🎟️ Використати купон</button>`)
             : `<div style="font-size:12px; font-weight:700; color:${c.used ? "var(--green-text)" : "var(--muted)"};">
-                ${c.used ? `✅ ${escapeHtml(c.toName || "Отримувач")} використав(ла) купон ${c.usedAt ? `о ${c.usedAt}` : ""}` : `⏳ Очікує активації: ${escapeHtml(c.toName || "отримувач")}`}
+                ${c.used ? `✅ ${escapeHtml(displayName(c.toName || "Отримувач", c.toId))} використав(ла) купон ${c.usedAt ? `о ${c.usedAt}` : ""}` : `⏳ Очікує активації: ${escapeHtml(displayName(c.toName || "отримувач", c.toId))}`}
               </div>`
           }
         </div>
