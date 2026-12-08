@@ -1214,13 +1214,16 @@
     </nav>
 
     <!-- MODAL: FAMILY ADMIN -->
-    <div class="modal-backdrop" id="adminModal">
+  <div class="modal-backdrop" id="adminModal">
       <div class="modal-card">
         <div class="section-header">
           <span class="section-title">Адміністрування сім'ї</span>
           <button class="icon-btn" onclick="closeModal('adminModal')">✕</button>
         </div>
-        <div class="section-sub">Учасники простору. Ви можете видалити будь-якого іншого учасника.</div>
+        <div class="section-sub">Запросіть партнера в Telegram або керуйте учасниками простору.</div>
+        <button class="btn btn-primary btn-full" onclick="inviteViaTelegram()">
+          📨 Запросити через Telegram
+        </button>
         <div id="adminMembersList" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
     </div>
@@ -2448,6 +2451,33 @@
     detectInviteRoom();
     if (session && session.roomCode) {
       startAppSession();
+    }
+    function buildTelegramInviteLink() {
+      if (!session || !session.roomCode) return "https://t.me/AppsBySTIGLY_BOT/app1";
+      return `https://t.me/AppsBySTIGLY_BOT/app1?startapp=${encodeURIComponent(session.roomCode)}`;
+    }
+
+    function inviteViaTelegram() {
+      if (!session || !session.roomCode) return;
+      const inviteUrl = buildTelegramInviteLink();
+      const inviteText = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»! Код кімнати: ${session.roomCode}`;
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(inviteUrl)}&text=${encodeURIComponent(inviteText)}`;
+
+      if (tg && typeof tg.openTelegramLink === "function") {
+        tg.openTelegramLink(shareUrl);
+      } else {
+        window.open(shareUrl, "_blank");
+      }
+    }
+
+    function copyInviteLink() {
+      if (!session) return;
+      const inviteUrl = buildTelegramInviteLink();
+      const text = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»!\nКод кімнати: ${session.roomCode}\nПосилання: ${inviteUrl}`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      showToast("Запрошення для Telegram скопійовано!");
     }
   </script>
 </body>
