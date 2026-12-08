@@ -1149,7 +1149,11 @@
           </div>
 
           <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
-            <div style="font-weight:750; font-size:14px;">Створити купон для партнера</div>
+            <div style="font-weight:750; font-size:14px;">Створити купон</div>
+            <div class="input-row" style="align-items:center;">
+              <span style="font-size:13px; font-weight:650; color:var(--muted); white-space:nowrap;">Для кого:</span>
+              <select id="couponTarget"></select>
+            </div>
             <div class="input-row">
               <select id="couponEmoji" style="max-width:74px;">
                 <option value="💆">💆</option>
@@ -1251,6 +1255,22 @@
           📨 Запросити через Telegram
         </button>
         <div id="adminMembersList" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: INVITE LINK FORMAT -->
+    <div class="modal-backdrop" id="inviteLinkModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <span class="section-title">Скопіювати запрошення</span>
+          <button class="icon-btn" onclick="closeModal('inviteLinkModal')">✕</button>
+        </div>
+        <div class="section-sub">Оберіть, яке посилання вставити в запрошення.</div>
+        <button class="btn btn-primary btn-full" onclick="copyInviteAs('telegram')">📱 Telegram-посилання</button>
+        <div class="section-sub" id="inviteTgLinkPreview" style="word-break:break-all; font-size:11px; margin-top:-6px;"></div>
+        <button class="btn btn-soft btn-full" onclick="copyInviteAs('web')">🌐 Посилання на сайт</button>
+        <div class="section-sub" id="inviteWebLinkPreview" style="word-break:break-all; font-size:11px; margin-top:-6px;"></div>
+        <div class="section-sub" style="font-size:11px;">Telegram-посилання відкриває застосунок у боті. Посилання на сайт відкривається в будь-якому браузері.</div>
       </div>
     </div>
 
@@ -1929,17 +1949,6 @@
         : `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>`;
     }
 
-    function copyInviteLink() {
-      if (!session) return;
-      const baseUrl = window.location.href.split("?")[0];
-      const inviteUrl = `${baseUrl}?room=${session.roomCode}`;
-      const text = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»!\nКод кімнати: ${session.roomCode}\nПосилання: ${inviteUrl}`;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).catch(() => {});
-      }
-      showToast("Запрошення скопійовано в буфер!");
-    }
-
     // Feed
     async function addNewsPost() {
       const input = document.getElementById("newsInput");
@@ -2309,6 +2318,35 @@
       return Object.values(roomData.members).find(m => m && m.id !== session.userId) || null;
     }
 
+    // Other family members who can receive a coupon
+    function getCouponRecipients() {
+      if (!roomData || !roomData.members || !session) return [];
+      return Object.keys(roomData.members)
+        .map(k => roomData.members[k] ? Object.assign({}, roomData.members[k], { id: roomData.members[k].id || k }) : null)
+        .filter(m => m && m.id !== session.userId)
+        .sort((a, b) => (Number(a.joinedAt) || 0) - (Number(b.joinedAt) || 0));
+    }
+
+    let couponTargetChoice = null;
+    function renderCouponTargetSelect() {
+      const sel = document.getElementById("couponTarget");
+      if (!sel) return;
+      const recipients = getCouponRecipients();
+      const prev = sel.value || couponTargetChoice;
+      if (recipients.length === 0) {
+        sel.innerHTML = `<option value="">Спочатку запросіть когось у сім'ю</option>`;
+        sel.disabled = true;
+        return;
+      }
+      sel.disabled = false;
+      const opts = recipients.map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.name || "Учасник")}</option>`);
+      if (recipients.length > 1) opts.unshift(`<option value="">— Оберіть, кому —</option>`);
+      sel.innerHTML = opts.join("");
+      if (prev && recipients.some(m => m.id === prev)) sel.value = prev;
+      else sel.value = recipients.length === 1 ? recipients[0].id : "";
+      sel.onchange = () => { couponTargetChoice = sel.value; };
+    }
+
     async function createCoupon() {
       const emoji = document.getElementById("couponEmoji").value;
       const title = document.getElementById("couponTitle").value.trim();
@@ -2319,9 +2357,15 @@
         return;
       }
 
-      const partner = getPartnerMember();
+      const recipients = getCouponRecipients();
+      if (recipients.length === 0) {
+        showToast("Спочатку запросіть когось у сім'ю за кодом!");
+        return;
+      }
+      const targetId = document.getElementById("couponTarget").value;
+      const partner = recipients.find(m => m.id === targetId);
       if (!partner) {
-        showToast("Спочатку запросіть партнера в кімнату за кодом!");
+        showToast("Оберіть, кому адресований купон");
         return;
       }
 
@@ -2632,6 +2676,7 @@
     }
 
     function renderCoupons() {
+      renderCouponTargetSelect();
       const myReceived = roomData.coupons.filter(c => c.toId === session.userId);
       const mySent = roomData.coupons.filter(c => c.fromId === session.userId);
 
@@ -2646,8 +2691,8 @@
       if (listToShow.length === 0) {
         container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">
           ${couponSubTab === "received"
-            ? "У вас поки немає подарованих купонів від партнера 🎟️"
-            : "Ви ще не надсилали купонів партнеру"}
+            ? "У вас поки немає подарованих купонів 🎟️"
+            : "Ви ще не надсилали купонів"}
         </div>`;
         return;
       }
@@ -2657,12 +2702,12 @@
           <div class="coupon-top">
             <div>
               <span class="badge ${c.used ? "badge-yellow" : "badge-peach"}">
-                ${couponSubTab === "received" ? `Від: ${c.fromName}` : `Для: ${c.toName}`}
+                ${couponSubTab === "received" ? `Від: ${escapeHtml(c.fromName)}` : `Для: ${escapeHtml(c.toName)}`}
               </span>
-              <div class="coupon-title">${c.title}</div>
+              <div class="coupon-title">${escapeHtml(c.title)}</div>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
-              <div class="coupon-emoji">${c.emoji}</div>
+              <div class="coupon-emoji">${escapeHtml(c.emoji)}</div>
               <button class="icon-btn danger" title="Видалити купон" onclick="deleteCoupon(${c.id})">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
@@ -2671,14 +2716,14 @@
             </div>
           </div>
 
-          <div class="coupon-desc">${c.desc}</div>
+          <div class="coupon-desc">${escapeHtml(c.desc)}</div>
 
           ${couponSubTab === "received"
             ? (c.used
               ? `<button class="btn btn-soft btn-full" disabled>✓ Використано ${c.usedAt ? `(${c.usedAt})` : ""}</button>`
               : `<button class="btn btn-primary btn-full" onclick="redeemCoupon(${c.id})">🎟️ Використати купон</button>`)
             : `<div style="font-size:12px; font-weight:700; color:${c.used ? "var(--green-text)" : "var(--muted)"};">
-                ${c.used ? `✅ Партнер використав купон ${c.usedAt ? `о ${c.usedAt}` : ""}` : "⏳ Очікує активації партнером"}
+                ${c.used ? `✅ ${escapeHtml(c.toName || "Отримувач")} використав(ла) купон ${c.usedAt ? `о ${c.usedAt}` : ""}` : `⏳ Очікує активації: ${escapeHtml(c.toName || "отримувач")}`}
               </div>`
           }
         </div>
@@ -2708,14 +2753,62 @@
       }
     }
 
+    // Website (GitHub Pages) invite link: ?room=КОД is picked up by detectInviteRoom()
+    const SITE_APP_URL = "https://doktop21-a.github.io/Telegamez/MyFamily.html";
+    function buildWebsiteInviteLink() {
+      let base = SITE_APP_URL;
+      if (/\.github\.io$/i.test(window.location.hostname)) {
+        base = window.location.origin + window.location.pathname;
+      }
+      if (!session || !session.roomCode) return base;
+      return `${base}?room=${encodeURIComponent(session.roomCode)}`;
+    }
+
+    // Opens the chooser: Telegram link or plain website link
     function copyInviteLink() {
       if (!session) return;
-      const inviteUrl = buildTelegramInviteLink();
-      const text = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»!\nКод кімнати: ${session.roomCode}\nПосилання: ${inviteUrl}`;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).catch(() => {});
+      document.getElementById("inviteTgLinkPreview").textContent = buildTelegramInviteLink();
+      document.getElementById("inviteWebLinkPreview").textContent = buildWebsiteInviteLink();
+      document.getElementById("inviteLinkModal").classList.add("open");
+    }
+
+    function copyTextToClipboard(text) {
+      const fallback = () => {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.top = "-1000px";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return ok;
+        } catch (e) {
+          return false;
+        }
+      };
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => fallback());
       }
-      showToast("Запрошення для Telegram скопійовано!");
+      return Promise.resolve(fallback());
+    }
+
+    async function copyInviteAs(kind) {
+      if (!session) return;
+      const isTg = kind === "telegram";
+      const inviteUrl = isTg ? buildTelegramInviteLink() : buildWebsiteInviteLink();
+      const text = `Приєднуйся до нашого сімейного простору «${roomData?.title || "Моя сім'я"}»!\nКод кімнати: ${session.roomCode}\nПосилання: ${inviteUrl}`;
+      const ok = await copyTextToClipboard(text);
+      closeModal("inviteLinkModal");
+      if (ok) {
+        showToast(isTg ? "Запрошення з Telegram-посиланням скопійовано!" : "Запрошення з посиланням на сайт скопійовано!");
+      } else {
+        showToast("Не вдалося скопіювати. Посилання: " + inviteUrl);
+      }
     }
     document.addEventListener("focusin", (e) => {
   const target = e.target;
