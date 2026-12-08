@@ -1551,13 +1551,13 @@
     <div class="modal-backdrop" id="closeListModal">
       <div class="modal-card">
         <div class="section-header">
-          <span class="section-title">Закрити список покупок</span>
+          <span class="section-title" id="closeListModalTitle">Закрити список покупок</span>
           <button class="icon-btn" onclick="closeModal('closeListModal')">✕</button>
         </div>
         <div class="section-sub" id="closeListModalSubtitle">Фото чека зберігатиметься 7 днів, після чого видалиться автоматично.</div>
 
         <div>
-          <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Фото чека (обов'язково)</div>
+          <div class="section-sub" style="margin-bottom:5px; font-weight:600;" id="receiptPhotoLabel">Фото чека (обов'язково)</div>
           <div class="input-row">
             <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('receiptCameraInput').click()">📷 Зробити фото</button>
             <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('receiptFileInput').click()">🖼️ З галереї</button>
@@ -1575,8 +1575,9 @@
 
         <div class="input-row">
           <button class="btn btn-soft btn-full" onclick="closeModal('closeListModal')">Скасувати</button>
-          <button class="btn btn-green btn-full" onclick="confirmCloseShoppingList()">Закрити список</button>
+          <button class="btn btn-green btn-full" id="closeListConfirmBtn" onclick="confirmCloseShoppingList()">Закрити список</button>
         </div>
+        <button class="btn btn-soft btn-full" id="reopenListBtn" style="display:none;" onclick="reopenClosedList()">↩️ Відкрити список знову (змінити товари)</button>
       </div>
     </div>
 
@@ -1595,7 +1596,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.3";
+    const APP_VERSION = "1.3.1";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -2886,17 +2887,69 @@
       showToast("Список видалено");
     }
 
+    let closeModalMode = "close"; // close | edit
+
+    // Хто може редагувати закритий чек: той, хто закрив список, або власник сім'ї
+    function canEditClosedList(list) {
+      if (!list || !session) return false;
+      if (isRoomOwner()) return true;
+      if (list.closedById) return list.closedById === session.userId;
+      return !!list.closedBy && list.closedBy === session.userName;
+    }
+
+    function hasUsableReceipt(list) {
+      return !!(list && list.hasReceipt && !list.receiptExpired);
+    }
+
+    function prepareCloseListModal(list, mode) {
+      closingListId = list.id;
+      closeModalMode = mode;
+      validatedReceiptBase64 = null;
+      const isEdit = mode === "edit";
+      const keepPhoto = hasUsableReceipt(list);
+      document.getElementById("closeListModalTitle").textContent = isEdit ? "Редагувати чек" : "Закрити список покупок";
+      document.getElementById("closeListModalSubtitle").textContent = isEdit
+        ? `Список: «${list.name}». Можна змінити суму або замінити фото чека.`
+        : `Список: «${list.name}». Фото чека зберігатиметься 7 днів.`;
+      document.getElementById("receiptPhotoLabel").textContent = keepPhoto
+        ? "Фото чека (вже є — можна замінити)"
+        : "Фото чека (обов'язково)";
+      document.getElementById("closeListConfirmBtn").textContent = isEdit ? "Зберегти зміни" : "Закрити список";
+      document.getElementById("reopenListBtn").style.display = isEdit ? "" : "none";
+      document.getElementById("receiptFileInput").value = "";
+      document.getElementById("receiptCameraInput").value = "";
+      document.getElementById("receiptTotalAmount").value = Number(list.totalAmount) > 0 ? String(list.totalAmount) : "";
+      document.getElementById("receiptPreviewImg").style.display = "none";
+      document.getElementById("closeListModal").classList.add("open");
+    }
+
     function openCloseListModal(listId) {
       const list = roomData.shoppingLists.find(l => l.id === listId);
       if (!list) return;
-      closingListId = listId;
-      validatedReceiptBase64 = null;
-      document.getElementById("closeListModalSubtitle").textContent = `Список: «${list.name}». Фото чека зберігатиметься 7 днів.`;
-      document.getElementById("receiptFileInput").value = "";
-      document.getElementById("receiptCameraInput").value = "";
-      document.getElementById("receiptTotalAmount").value = "";
-      document.getElementById("receiptPreviewImg").style.display = "none";
-      document.getElementById("closeListModal").classList.add("open");
+      prepareCloseListModal(list, "close");
+    }
+
+    function openEditReceiptModal(listId) {
+      const list = roomData.shoppingLists.find(l => l.id === listId);
+      if (!list) return;
+      if (!canEditClosedList(list)) {
+        showToast("Редагувати чек може той, хто закрив список, або власник сім'ї");
+        return;
+      }
+      prepareCloseListModal(list, "edit");
+    }
+
+    async function reopenClosedList() {
+      const list = roomData.shoppingLists.find(l => l.id === closingListId);
+      if (!list || !canEditClosedList(list)) return;
+      list.closed = false;
+      list.reopenedAt = Date.now();
+      selectedListId = list.id;
+      closeModal("closeListModal");
+      pushFeed("↩️", "#FADFD2", `повернув(ла) список «${list.name}» до покупок для редагування`);
+      await syncRoom();
+      switchTab("shopping");
+      showToast("Список знову відкрито. Після змін закрийте його ще раз — витрата оновиться.");
     }
 
     function closeModal(id) {
@@ -2961,12 +3014,14 @@
     }
 
     async function confirmCloseShoppingList() {
-      if (!validatedReceiptBase64) {
+      const list = roomData.shoppingLists.find(l => l.id === closingListId);
+      if (!list) return;
+      const isEdit = closeModalMode === "edit";
+      const keepOldPhoto = !validatedReceiptBase64 && hasUsableReceipt(list);
+      if (!validatedReceiptBase64 && !keepOldPhoto) {
         showToast("Обов'язково прикріпіть дійсне фото чека!");
         return;
       }
-      const list = roomData.shoppingLists.find(l => l.id === closingListId);
-      if (!list) return;
 
       const amountInput = document.getElementById("receiptTotalAmount");
       const amount = Math.round((parseFloat(String(amountInput.value || "").replace(",", ".")) || 0) * 100) / 100;
@@ -2975,22 +3030,38 @@
         amountInput.focus();
         return;
       }
+
+      const wasEverClosed = isEdit || !!list.closedAt;
+      const oldAmount = Number(list.totalAmount || 0);
+      // Шукаємо пов'язану витрату ДО зміни суми (старі записи знаходяться за назвою й сумою)
+      const txIdx = findListExpenseIndex(list);
       const createdAt = Date.now();
 
       try {
-        await db.ref(`MyFamilyApp/receipts/${session.roomCode}/${list.id}`).set(validatedReceiptBase64);
-        receiptCache[list.id] = validatedReceiptBase64;
+        if (validatedReceiptBase64) {
+          await db.ref(`MyFamilyApp/receipts/${session.roomCode}/${list.id}`).set(validatedReceiptBase64);
+          receiptCache[list.id] = validatedReceiptBase64;
+          list.hasReceipt = true;
+          list.receiptCreatedAt = createdAt;
+          list.receiptExpired = false;
+          list.receiptPhoto = null;
+        }
 
-        list.closed = true;
-        list.closedBy = session.userName;
-        list.closedAt = new Date().toLocaleDateString("uk-UA");
-        list.hasReceipt = true;
-        list.receiptCreatedAt = createdAt;
-        list.receiptExpired = false;
-        list.receiptPhoto = null;
+        if (!isEdit) {
+          list.closed = true;
+          list.closedBy = session.userName;
+          list.closedById = session.userId;
+          list.closedAt = new Date().toLocaleDateString("uk-UA");
+        }
         list.totalAmount = amount;
 
-        if (amount > 0) {
+        // Одна витрата на один чек: оновлюємо наявну, інакше створюємо
+        if (txIdx !== -1) {
+          const tx = roomData.transactions[txIdx];
+          tx.amount = amount;
+          tx.title = `Чек: ${list.name}`;
+          tx.listId = list.id;
+        } else {
           roomData.transactions.unshift({
             id: Date.now(),
             type: "expense",
@@ -3003,13 +3074,27 @@
             date: "Сьогодні"
           });
         }
+        list.expenseDeleted = false;
 
-        pushFeed("🧾", "#DFF0E3", `закрив(ла) список «${list.name}» з фото чека${amount > 0 ? ` (${amount.toLocaleString("uk-UA")} грн)` : ""}`);
+        const amountStr = `${amount.toLocaleString("uk-UA")} грн`;
+        if (wasEverClosed) {
+          const changes = [];
+          if (oldAmount !== amount) changes.push(`сума ${oldAmount.toLocaleString("uk-UA")} → ${amountStr}`);
+          if (validatedReceiptBase64) changes.push("нове фото чека");
+          if (!isEdit) changes.push("список закрито повторно");
+          pushFeed("✏️", "#E1EFFA", `відредагував(ла) чек «${list.name}»${changes.length ? `: ${changes.join(", ")}` : ""}`);
+        } else {
+          pushFeed("🧾", "#DFF0E3", `закрив(ла) список «${list.name}» з фото чека (${amountStr})`);
+        }
         selectedListId = null;
         closeModal("closeListModal");
         await syncRoom();
-        await notifyPartnersInTelegram(`🧾 ${session.userName} закрив(ла) покупки «${list.name}» та додав(ла) фото чека${amount > 0 ? ` (${amount.toLocaleString("uk-UA")} грн)` : ""}.`);
-        showToast("Список закрито! Чек зберігатиметься 7 днів.");
+        if (!wasEverClosed) {
+          await notifyPartnersInTelegram(`🧾 ${session.userName} закрив(ла) покупки «${list.name}» та додав(ла) фото чека (${amountStr}).`);
+          showToast("Список закрито! Чек зберігатиметься 7 днів.");
+        } else {
+          showToast("Чек оновлено, витрату в бюджеті змінено");
+        }
       } catch (err) {
         console.error(err);
         showToast("Не вдалося завантажити фото чека");
@@ -3464,6 +3549,7 @@
               </div>
               <div style="display:flex; align-items:center; gap:6px;">
                 ${hasPhoto ? `<button class="btn btn-soft" style="padding:7px 10px; font-size:12px;" onclick="openReceiptViewer(${l.id})">Чек</button>` : ""}
+                ${canEditClosedList(l) ? `<button class="icon-btn" title="Редагувати чек" onclick="openEditReceiptModal(${l.id})">✏️</button>` : ""}
                 <button class="icon-btn danger" title="Видалити з архіву" onclick="deleteShoppingList(${l.id})">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
