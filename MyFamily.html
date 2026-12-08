@@ -1511,7 +1511,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.1.3";
+    const APP_VERSION = "1.1.4";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -1622,9 +1622,12 @@
     function buildTgAppLinks(room) {
       const code = (room || "").trim().toUpperCase();
       const q = code ? `&startapp=${encodeURIComponent(code)}` : "";
+      const web = `https://t.me/AppsBySTIGLY_BOT/app1${code ? `?startapp=${encodeURIComponent(code)}` : ""}`;
       return {
         deep: `tg://resolve?domain=AppsBySTIGLY_BOT&appname=app1${q}`,
-        web: `https://t.me/AppsBySTIGLY_BOT/app1${code ? `?startapp=${encodeURIComponent(code)}` : ""}`
+        // Android: intent-посилання відкриває Telegram напряму, без проміжної сторінки t.me
+        intent: `intent://resolve?domain=AppsBySTIGLY_BOT&appname=app1${q}#Intent;scheme=tg;S.browser_fallback_url=${encodeURIComponent(web)};end`,
+        web
       };
     }
 
@@ -1672,7 +1675,7 @@
       openBtn.href = links.deep;
       openBtn.onclick = (e) => {
         e.preventDefault();
-        openTgApp(links);
+        openTgApp(links, true);
       };
 
       const sub = document.getElementById("launcherSub");
@@ -1682,10 +1685,14 @@
         // Запуск з іконки на екрані «Додому» → одразу в Telegram
         const splash = document.getElementById("splashScreen");
         if (splash) splash.classList.add("hide");
-        sub.textContent = "Відкриваємо застосунок у Telegram…";
+        sub.textContent = "Відкриваємо «Моя сім'я» в Telegram… Якщо Telegram не відкрився сам, натисніть кнопку нижче.";
         stepsEl.innerHTML = "";
-        openBtn.textContent = "Відкрити ще раз";
-        openTgApp(links);
+        openBtn.textContent = "Відкрити в Telegram";
+        openBtn.classList.remove("btn-soft");
+        openBtn.classList.add("btn-primary");
+        openBtn.style.padding = "16px";
+        openBtn.style.fontSize = "16px";
+        openTgApp(links, false);
         return true;
       }
 
@@ -1730,15 +1737,19 @@
       document.getElementById("launcherSteps").innerHTML = `<div class="launcher-step">${hint}</div>`;
     }
 
-    function openTgApp(links) {
+    // fallbackToWeb=false: при автозапуску не переходимо на t.me (там сторінка з пропозицією відкрити Telegram),
+    // а лишаємося на своїй сторінці з великою кнопкою — дотик до неї відкриває Telegram напряму.
+    function openTgApp(links, fallbackToWeb) {
+      const isAndroid = /Android/i.test(navigator.userAgent || "");
+      window.location.href = isAndroid ? links.intent : links.deep;
+      if (!fallbackToWeb) return;
       let left = false;
       const onHide = () => { if (document.hidden) left = true; };
       document.addEventListener("visibilitychange", onHide);
-      window.location.href = links.deep;
       setTimeout(() => {
         document.removeEventListener("visibilitychange", onHide);
         if (!left && !document.hidden) window.location.href = links.web;
-      }, 1500);
+      }, 2500);
     }
 
     function openTelegramChannel() {
