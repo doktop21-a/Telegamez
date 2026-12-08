@@ -1511,7 +1511,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.1.4";
+    const APP_VERSION = "1.1.5";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -1635,7 +1635,8 @@
     function buildLauncherSetupUrl() {
       const base = window.location.origin + window.location.pathname;
       const room = session && session.roomCode ? session.roomCode : "";
-      return `${base}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}&setup=1`;
+      // v=версія: нова адреса для кожної версії, щоб браузер не показав стару сторінку з кешу
+      return `${base}?launcher=1${room ? `&room=${encodeURIComponent(room)}` : ""}&setup=1&v=${encodeURIComponent(APP_VERSION)}`;
     }
 
     function addAppToHomeScreen() {
