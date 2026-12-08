@@ -553,6 +553,35 @@
     }
 
     .tile-peach { background: #FDF0E9; }
+    .tile-blue { background: #EBF4FC; }
+    .tile-wide { grid-column: span 2; }
+    .tile-wide.has-pinned {
+      border-color: #9CC6EA;
+      box-shadow: 0 0 0 3px rgba(156, 198, 234, 0.35), 0 8px 22px rgba(52, 99, 138, 0.15);
+      animation: pinnedGlow 2.4s ease-in-out infinite;
+    }
+    @keyframes pinnedGlow {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(156, 198, 234, 0.30), 0 8px 22px rgba(52, 99, 138, 0.12); }
+      50% { box-shadow: 0 0 0 5px rgba(156, 198, 234, 0.55), 0 8px 26px rgba(52, 99, 138, 0.22); }
+    }
+    .event-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .event-card.pinned {
+      border-color: #9CC6EA;
+      background: #F4F9FE;
+    }
+    .event-card.past { opacity: 0.6; }
+    .event-title { font-weight: 800; font-size: 15px; word-break: break-word; }
+    .event-when { font-size: 12px; color: var(--muted); font-weight: 650; }
+    .event-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .event-actions .btn { padding: 7px 11px; font-size: 12px; }
     .tile-green { background: #EDF7EF; }
     .tile-yellow { background: #FDF6E2; }
     .tile-purple { background: #F3EFFD; }
@@ -1192,6 +1221,14 @@
           </div>
 
           <div class="hub-grid">
+            <div class="hub-tile tile-blue tile-wide" id="hubEventsTile" onclick="switchTab('events')">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div class="tile-title">📅 Події</div>
+                <span class="badge badge-blue" id="hubEventsCount">0 подій</span>
+              </div>
+              <div class="tile-big" id="hubEventMain" style="word-break:break-word;">Додайте першу подію</div>
+              <div class="tile-meta" id="hubEventSub">Дні народження, поїздки, зустрічі — усе в одному місці</div>
+            </div>
             <div class="hub-tile tile-peach" onclick="switchTab('shopping')">
               <div class="tile-title">🛒 Покупки</div>
               <div class="tile-big" id="hubListsCount">0 списків</div>
@@ -1318,6 +1355,45 @@
         </section>
 
         <!-- 4. COUPONS -->
+        <section class="screen" id="screen-events">
+          <div class="section-header">
+            <div>
+              <div class="section-title" style="font-size:20px;">📅 Події</div>
+              <div class="section-sub">Закріплена подія світиться на головній сторінці</div>
+            </div>
+            <button class="btn btn-soft" style="padding:8px 12px; font-size:12px;" onclick="switchTab('hub')">← Головна</button>
+          </div>
+
+          <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
+            <div style="font-weight:750; font-size:14px;">Нова подія</div>
+            <input type="text" id="eventTitleInput" placeholder="Назва (напр. День народження мами)" maxlength="60" />
+            <div class="input-row">
+              <div style="flex:1; min-width:0;">
+                <div class="section-sub" style="margin-bottom:4px; font-weight:600;">Дата</div>
+                <input type="date" id="eventDateInput" style="width:100%; box-sizing:border-box;" />
+              </div>
+              <div style="flex:1; min-width:0;">
+                <div class="section-sub" style="margin-bottom:4px; font-weight:600;">Час (необов'язково)</div>
+                <input type="time" id="eventTimeInput" style="width:100%; box-sizing:border-box;" />
+              </div>
+            </div>
+            <div class="section-sub" style="font-weight:600;">Фото (необов'язково)</div>
+            <div class="input-row">
+              <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('eventCameraInput').click()">📷 Зробити фото</button>
+              <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('eventGalleryInput').click()">🖼️ З галереї</button>
+            </div>
+            <input type="file" id="eventCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="handleEventPhotoChange(event)" />
+            <input type="file" id="eventGalleryInput" accept="image/*" style="display:none;" onchange="handleEventPhotoChange(event)" />
+            <div id="eventPhotoPreviewBox" style="display:none; position:relative;">
+              <img id="eventPhotoPreview" class="preview-img" alt="Фото події" />
+              <button class="icon-btn danger" type="button" title="Прибрати фото" style="position:absolute; top:8px; right:8px;" onclick="clearEventPhoto()">✕</button>
+            </div>
+            <button class="btn btn-primary btn-full" id="createEventBtn" onclick="createFamilyEvent()">Створити подію</button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:10px;" id="eventsList"></div>
+        </section>
+
         <section class="screen" id="screen-coupons">
           <div class="section-header">
             <div>
@@ -1481,15 +1557,20 @@
         <div class="section-sub" id="closeListModalSubtitle">Фото чека зберігатиметься 7 днів, після чого видалиться автоматично.</div>
 
         <div>
-          <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Фото чека (обов'язково, лише зображення)</div>
-          <input type="file" id="receiptFileInput" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" capture="environment" onchange="handleReceiptFileChange(event)" />
+          <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Фото чека (обов'язково)</div>
+          <div class="input-row">
+            <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('receiptCameraInput').click()">📷 Зробити фото</button>
+            <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('receiptFileInput').click()">🖼️ З галереї</button>
+          </div>
+          <input type="file" id="receiptCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="handleReceiptFileChange(event)" />
+          <input type="file" id="receiptFileInput" accept="image/*" style="display:none;" onchange="handleReceiptFileChange(event)" />
         </div>
 
         <img id="receiptPreviewImg" class="preview-img" style="display:none;" alt="Попередній перегляд чека" />
 
         <div>
-          <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Сума за чеком, грн (додасться у витрати)</div>
-          <input type="number" id="receiptTotalAmount" placeholder="Наприклад: 645" />
+          <div class="section-sub" style="margin-bottom:5px; font-weight:600;">Сума за чеком, грн (обов'язково, додасться у витрати)</div>
+          <input type="number" id="receiptTotalAmount" inputmode="decimal" min="0" step="0.01" placeholder="Наприклад: 645" />
         </div>
 
         <div class="input-row">
@@ -1514,7 +1595,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.2.1";
+    const APP_VERSION = "1.3";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
 
@@ -2126,6 +2207,9 @@
     function leaveFamily() {
       if (!confirm("Вийти з поточного сімейного простору на цьому пристрої?")) return;
       if (roomRef) roomRef.off();
+      if (eventsRef) eventsRef.off();
+      roomEvents = [];
+      pinnedEventId = null;
       localStorage.removeItem(SESSION_KEY);
       session = null;
       roomData = null;
@@ -2165,6 +2249,7 @@
       document.getElementById("bottomNav").classList.remove("hidden");
 
       if (roomRef) roomRef.off();
+      startEventsSync();
       roomRef = db.ref(`MyFamilyApp/rooms/${session.roomCode}`);
       roomRef.on("value", async (snapshot) => {
         const val = snapshot.val();
@@ -2176,6 +2261,7 @@
         if (val.members && !val.members[session.userId]) {
           showToast("Вас видалено з цього сімейного простору");
           if (roomRef) roomRef.off();
+          if (eventsRef) eventsRef.off();
           localStorage.removeItem(SESSION_KEY);
           session = null;
           roomData = null;
@@ -2271,6 +2357,247 @@
       }
     }
 
+    // ===== Події =====
+    // Зберігаються окремо від кімнати (MyFamilyApp/events/{room}), щоб старі версії застосунку,
+    // які перезаписують кімнату цілком, не стерли події. Фото — MyFamilyApp/eventPhotos/{room}/{id}
+    // (підвантажуються по кліку, зберігаються доки подію не видалять).
+    let eventsRef = null;
+    let roomEvents = [];
+    let pinnedEventId = null;
+    let eventPhotoBase64 = null;
+    const eventPhotoCache = {};
+
+    function startEventsSync() {
+      if (eventsRef) eventsRef.off();
+      if (!db || !session) return;
+      eventsRef = db.ref(`MyFamilyApp/events/${session.roomCode}`);
+      eventsRef.on("value", (snap) => {
+        const v = snap.val() || {};
+        const items = v.items || {};
+        roomEvents = Object.keys(items).map(k => items[k]).filter(e => e && e.id && e.title);
+        pinnedEventId = v.pinnedId || null;
+        renderEvents();
+      });
+    }
+
+    function eventTimestamp(ev) {
+      if (!ev || !ev.date) return 0;
+      const t = new Date(`${ev.date}T${ev.time || "23:59"}`);
+      return isNaN(t.getTime()) ? 0 : t.getTime();
+    }
+
+    function formatEventWhen(ev) {
+      const d = new Date(`${ev.date}T${ev.time || "12:00"}`);
+      if (isNaN(d.getTime())) return ev.date || "";
+      const dateStr = d.toLocaleDateString("uk-UA", { weekday: "short", day: "numeric", month: "long", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+      return ev.time ? `${dateStr}, ${ev.time}` : dateStr;
+    }
+
+    function eventCountdown(ev) {
+      const d = new Date(`${ev.date}T00:00`);
+      if (isNaN(d.getTime())) return "";
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const days = Math.round((d.getTime() - today.getTime()) / 86400000);
+      if (days === 0) return "Сьогодні!";
+      if (days === 1) return "Завтра";
+      if (days > 1) {
+        const n10 = days % 10, n100 = days % 100;
+        const word = n10 === 1 && n100 !== 11 ? "день" : (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "дні" : "днів");
+        return `Через ${days} ${word}`;
+      }
+      return "Минула";
+    }
+
+    function sortedEvents() {
+      const now = Date.now();
+      const upcoming = roomEvents.filter(e => eventTimestamp(e) >= now).sort((a, b) => eventTimestamp(a) - eventTimestamp(b));
+      const past = roomEvents.filter(e => eventTimestamp(e) < now).sort((a, b) => eventTimestamp(b) - eventTimestamp(a));
+      return { upcoming, past };
+    }
+
+    function renderHubEvents() {
+      const tile = document.getElementById("hubEventsTile");
+      if (!tile) return;
+      const { upcoming } = sortedEvents();
+      const n = roomEvents.length;
+      const n10 = n % 10, n100 = n % 100;
+      document.getElementById("hubEventsCount").textContent = `${n} ${n10 === 1 && n100 !== 11 ? "подія" : (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14) ? "події" : "подій")}`;
+      const pinned = roomEvents.find(e => String(e.id) === String(pinnedEventId));
+      const mainEl = document.getElementById("hubEventMain");
+      const subEl = document.getElementById("hubEventSub");
+      tile.classList.toggle("has-pinned", !!pinned);
+      if (pinned) {
+        mainEl.textContent = `📌 ${pinned.title}`;
+        subEl.textContent = `${formatEventWhen(pinned)} · ${eventCountdown(pinned)}`;
+      } else if (upcoming.length) {
+        mainEl.textContent = upcoming[0].title;
+        subEl.textContent = `Найближча: ${formatEventWhen(upcoming[0])} · ${eventCountdown(upcoming[0])}`;
+      } else {
+        mainEl.textContent = "Додайте першу подію";
+        subEl.textContent = "Дні народження, поїздки, зустрічі — усе в одному місці";
+      }
+    }
+
+    function renderEvents() {
+      renderHubEvents();
+      const container = document.getElementById("eventsList");
+      if (!container || !session) return;
+      const { upcoming, past } = sortedEvents();
+      const all = upcoming.concat(past);
+      if (!all.length) {
+        container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Подій поки немає 📅</div>`;
+        return;
+      }
+      const canDelete = (ev) => ev.byId === session.userId || isRoomOwner();
+      container.innerHTML = all.map(ev => {
+        const isPinned = String(ev.id) === String(pinnedEventId);
+        const isPast = eventTimestamp(ev) < Date.now();
+        return `
+        <div class="event-card ${isPinned ? "pinned" : ""} ${isPast ? "past" : ""}">
+          <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">
+            <div style="min-width:0;">
+              <div class="event-title">${isPinned ? "📌 " : ""}${escapeHtml(ev.title)}</div>
+              <div class="event-when">📅 ${escapeHtml(formatEventWhen(ev))} · ${escapeHtml(eventCountdown(ev))}</div>
+              <div class="event-when" style="font-weight:500;">Додав(ла): ${escapeHtml(ev.byName || "")}</div>
+            </div>
+          </div>
+          <div class="event-actions">
+            <button class="btn ${isPinned ? "btn-soft" : "btn-primary"}" onclick="togglePinEvent(${Number(ev.id)})">${isPinned ? "Відкріпити" : "📌 Закріпити"}</button>
+            ${ev.hasPhoto ? `<button class="btn btn-soft" onclick="openEventPhoto(${Number(ev.id)})">📷 Фото</button>` : ""}
+            ${canDelete(ev) ? `<button class="btn btn-soft" style="color:var(--danger-text);" onclick="deleteEvent(${Number(ev.id)})">🗑 Видалити</button>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    function handleEventPhotoChange(event) {
+      processPickedImage(event, (dataUrl) => {
+        eventPhotoBase64 = dataUrl;
+        document.getElementById("eventPhotoPreview").src = dataUrl;
+        document.getElementById("eventPhotoPreviewBox").style.display = "block";
+      });
+    }
+
+    function clearEventPhoto() {
+      eventPhotoBase64 = null;
+      document.getElementById("eventPhotoPreviewBox").style.display = "none";
+      document.getElementById("eventPhotoPreview").removeAttribute("src");
+    }
+
+    let creatingEvent = false;
+    async function createFamilyEvent() {
+      if (!session || !db || creatingEvent) return;
+      const titleEl = document.getElementById("eventTitleInput");
+      const dateEl = document.getElementById("eventDateInput");
+      const timeEl = document.getElementById("eventTimeInput");
+      const title = titleEl.value.trim();
+      const date = dateEl.value;
+      const time = timeEl.value || "";
+      if (!title) { showToast("Введіть назву події"); titleEl.focus(); return; }
+      if (!date) { showToast("Оберіть дату події"); dateEl.focus(); return; }
+
+      creatingEvent = true;
+      const btn = document.getElementById("createEventBtn");
+      btn.disabled = true;
+      btn.textContent = "Зберігаємо...";
+      const id = Date.now();
+      const ev = {
+        id,
+        title,
+        date,
+        time,
+        hasPhoto: !!eventPhotoBase64,
+        byId: session.userId,
+        byName: session.userName,
+        createdAt: id
+      };
+      try {
+        if (eventPhotoBase64) {
+          await db.ref(`MyFamilyApp/eventPhotos/${session.roomCode}/${id}`).set(eventPhotoBase64);
+          eventPhotoCache[id] = eventPhotoBase64;
+        }
+        await db.ref(`MyFamilyApp/events/${session.roomCode}/items/${id}`).set(ev);
+        titleEl.value = "";
+        dateEl.value = "";
+        timeEl.value = "";
+        clearEventPhoto();
+        pushFeed("📅", "#E1EFFA", `додав(ла) подію «${title}» (${formatEventWhen(ev)})`);
+        await syncRoom();
+        await notifyPartnersInTelegram(`📅 ${session.userName} додав(ла) подію «${title}» — ${formatEventWhen(ev)}.`);
+        showToast("Подію створено!");
+      } catch (e) {
+        console.error(e);
+        showToast("Не вдалося зберегти подію");
+      } finally {
+        creatingEvent = false;
+        btn.disabled = false;
+        btn.textContent = "Створити подію";
+      }
+    }
+
+    async function togglePinEvent(id) {
+      if (!session || !db) return;
+      const next = String(pinnedEventId) === String(id) ? null : id;
+      try {
+        await db.ref(`MyFamilyApp/events/${session.roomCode}/pinnedId`).set(next);
+        showToast(next ? "Подію закріплено на головній 📌" : "Подію відкріплено");
+      } catch (e) {
+        showToast("Не вдалося закріпити подію");
+      }
+    }
+
+    async function deleteEvent(id) {
+      const ev = roomEvents.find(e => String(e.id) === String(id));
+      if (!ev || !session) return;
+      if (ev.byId !== session.userId && !isRoomOwner()) {
+        showToast("Видалити подію може лише автор або власник сім'ї");
+        return;
+      }
+      if (!confirm(`Видалити подію «${ev.title}»?`)) return;
+      try {
+        await db.ref(`MyFamilyApp/events/${session.roomCode}/items/${id}`).remove();
+        if (String(pinnedEventId) === String(id)) {
+          await db.ref(`MyFamilyApp/events/${session.roomCode}/pinnedId`).set(null);
+        }
+        if (ev.hasPhoto) db.ref(`MyFamilyApp/eventPhotos/${session.roomCode}/${id}`).remove().catch(() => {});
+        delete eventPhotoCache[id];
+        showToast("Подію видалено");
+      } catch (e) {
+        showToast("Не вдалося видалити подію");
+      }
+    }
+
+    async function openEventPhoto(id) {
+      const ev = roomEvents.find(e => String(e.id) === String(id));
+      if (!ev) return;
+      const modal = document.getElementById("viewReceiptModal");
+      const loaderEl = document.getElementById("receiptLoaderBox");
+      const imgEl = document.getElementById("viewReceiptFullImg");
+      document.getElementById("viewReceiptTitle").textContent = ev.title;
+      imgEl.style.display = "none";
+      loaderEl.style.display = "block";
+      loaderEl.textContent = "Завантаження фото...";
+      modal.classList.add("open");
+      try {
+        let data = eventPhotoCache[id];
+        if (!data) {
+          const snap = await db.ref(`MyFamilyApp/eventPhotos/${session.roomCode}/${id}`).once("value");
+          data = snap.val();
+          if (data) eventPhotoCache[id] = data;
+        }
+        if (!data) {
+          loaderEl.textContent = "Фото не знайдено";
+          return;
+        }
+        loaderEl.style.display = "none";
+        imgEl.src = data;
+        imgEl.style.display = "block";
+      } catch (e) {
+        loaderEl.textContent = "Не вдалося завантажити фото";
+      }
+    }
+
     function pushFeed(icon, bg, text) {
       if (!roomData) return;
       const timeStr = new Date().toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
@@ -2295,6 +2622,10 @@
       if (tab === "profile") {
         renderProfileTab();
       }
+      if (tab === "events") {
+        renderEvents();
+      }
+      window.scrollTo(0, 0);
     }
 
     // Profile & Avatar Settings
@@ -2562,6 +2893,7 @@
       validatedReceiptBase64 = null;
       document.getElementById("closeListModalSubtitle").textContent = `Список: «${list.name}». Фото чека зберігатиметься 7 днів.`;
       document.getElementById("receiptFileInput").value = "";
+      document.getElementById("receiptCameraInput").value = "";
       document.getElementById("receiptTotalAmount").value = "";
       document.getElementById("receiptPreviewImg").style.display = "none";
       document.getElementById("closeListModal").classList.add("open");
@@ -2571,18 +2903,17 @@
       document.getElementById(id).classList.remove("open");
     }
 
-    function handleReceiptFileChange(event) {
-      const file = event.target.files && event.target.files[0];
-      validatedReceiptBase64 = null;
-      const preview = document.getElementById("receiptPreviewImg");
-      preview.style.display = "none";
-
+    // Спільна обробка фото (камера або галерея): перевірка, стиснення до JPEG
+    function processPickedImage(event, onDone) {
+      const input = event.target;
+      const file = input.files && input.files[0];
       if (!file) return;
 
       const allowedMimes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/heic", "image/heif"];
-      const extOk = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name);
-      if (!allowedMimes.includes(file.type.toLowerCase()) && !extOk) {
-        event.target.value = "";
+      const extOk = /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || "");
+      const type = (file.type || "").toLowerCase();
+      if (!allowedMimes.includes(type) && !extOk && !type.startsWith("image/")) {
+        input.value = "";
         showToast("Помилка: дозволені лише фотографії (JPG, PNG, WEBP)!");
         return;
       }
@@ -2608,19 +2939,25 @@
           canvas.height = h;
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, w, h);
-
-          validatedReceiptBase64 = canvas.toDataURL("image/jpeg", 0.68);
-          preview.src = validatedReceiptBase64;
-          preview.style.display = "block";
+          input.value = "";
+          onDone(canvas.toDataURL("image/jpeg", 0.68));
         };
         img.onerror = function () {
-          event.target.value = "";
-          validatedReceiptBase64 = null;
+          input.value = "";
           showToast("Файл пошкоджений або не є зображенням!");
         };
         img.src = e.target.result;
       };
       reader.readAsDataURL(file);
+    }
+
+    function handleReceiptFileChange(event) {
+      processPickedImage(event, (dataUrl) => {
+        validatedReceiptBase64 = dataUrl;
+        const preview = document.getElementById("receiptPreviewImg");
+        preview.src = dataUrl;
+        preview.style.display = "block";
+      });
     }
 
     async function confirmCloseShoppingList() {
@@ -2631,7 +2968,13 @@
       const list = roomData.shoppingLists.find(l => l.id === closingListId);
       if (!list) return;
 
-      const amount = parseFloat(document.getElementById("receiptTotalAmount").value) || 0;
+      const amountInput = document.getElementById("receiptTotalAmount");
+      const amount = Math.round((parseFloat(String(amountInput.value || "").replace(",", ".")) || 0) * 100) / 100;
+      if (!(amount > 0)) {
+        showToast("Введіть суму за чеком — вона додасться у витрати");
+        amountInput.focus();
+        return;
+      }
       const createdAt = Date.now();
 
       try {
