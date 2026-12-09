@@ -1529,6 +1529,26 @@
     .setting-icon { width: 34px; height: 34px; border-radius: 11px; background: var(--peach); display: grid; place-items: center; flex-shrink: 0; }
     .city-change { font-size: 12px; font-weight: 700; color: var(--peach-strong); }
 
+    /* Кількість товару */
+    .qty-field { display: flex; align-items: center; flex-shrink: 0; background: var(--field); border: 1px solid var(--border); border-radius: 12px; height: 44px; overflow: hidden; }
+    .qty-field input { width: 52px; height: 42px !important; border: none !important; background: transparent !important; box-shadow: none !important; padding: 0 2px; text-align: center; font-size: 13px; font-weight: 700; border-radius: 0; }
+    .qty-step { width: 26px; height: 42px; border: none; background: transparent; color: var(--peach-strong); font-size: 18px; font-weight: 800; cursor: pointer; padding: 0; font-family: inherit; }
+    .qty-step:active { background: var(--peach); }
+    .qty-field:focus-within { border-color: var(--peach-strong); box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.15); }
+    .qty-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--peach); color: var(--peach-text); font-size: 11px; font-weight: 800; vertical-align: 1px; white-space: nowrap; text-decoration: none; }
+    .shop-item.done .qty-badge { background: var(--surface-soft); color: var(--muted); }
+    /* Погода: компактна картка */
+    .weather-card { padding: 12px 14px; }
+    .weather-big { width: 44px; height: 44px; border-radius: 14px; font-size: 24px; }
+    .weather-main { flex: 1; }
+    .weather-main strong { font-size: 20px; }
+    .weather-desc { font-size: 13px; font-weight: 600; color: var(--text-soft); letter-spacing: 0; margin-left: 4px; }
+    .weather-chev { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+    .weather-extra { font-size: 12px; color: var(--muted); margin-top: 10px; }
+    .weather-days { margin-top: 10px; padding-top: 10px; }
+    .weather-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
+    .weather-city-link { border: none; background: transparent; color: var(--peach-strong); font-size: 12px; font-weight: 700; font-family: inherit; cursor: pointer; padding: 4px 0; }
+
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
   </style>
@@ -1634,12 +1654,12 @@
               <p id="hubDateLabel"></p>
               <h1 id="hubGreeting">Вітаємо!</h1>
             </div>
-            <button class="weather-mini" id="weatherMini" onclick="openCityModal()" title="Погода та місто">
+            <button class="weather-mini" id="weatherMini" onclick="onWeatherCardClick(event)" title="Прогноз погоди">
               <span id="weatherMiniTemp">📍</span>
               <small id="weatherMiniCity">Місто</small>
             </button>
           </div>
-          <div class="weather-card" id="weatherCard" onclick="openCityModal()"></div>
+          <div class="weather-card" id="weatherCard" onclick="onWeatherCardClick(event)"></div>
           <div class="card">
             <div class="section-header" style="margin-bottom:10px;">
               <span class="section-title">Спільний простір</span>
@@ -4186,6 +4206,28 @@
       showToast("Товар видалено");
     }
 
+    // Кількість товару: вільний текст («2», «1,5 кг», «3 уп»); голе число показуємо як «2 шт»
+    function normalizeQty(v) {
+      return String(v || "").replace(/\s+/g, " ").trim().slice(0, 12);
+    }
+    function qtyLabel(q) {
+      const v = normalizeQty(q);
+      if (!v) return "";
+      return /^\d+([.,]\d+)?$/.test(v) ? `${v} шт` : v;
+    }
+    function qtyBadge(item) {
+      const l = qtyLabel(item && item.qty);
+      return l ? ` <span class="qty-badge">${escapeHtml(l)}</span>` : "";
+    }
+    function stepQty(delta) {
+      const el = document.getElementById("addShopItemQty");
+      if (!el) return;
+      const m = String(el.value || "").match(/^(\d+)(.*)$/);
+      let n = m ? parseInt(m[1], 10) : (delta > 0 ? 0 : 1);
+      n = Math.max(1, n + delta);
+      el.value = m ? `${n}${m[2]}` : String(n);
+    }
+
     async function addSuggestedItem(name) {
       const input = document.getElementById("addShopItemInput");
       if (!input || !name) return;
@@ -4198,6 +4240,8 @@
       if (!input) return;
       const itemName = input.value.trim();
       if (!itemName || !roomData) return;
+      const qtyInput = document.getElementById("addShopItemQty");
+      const qty = normalizeQty(qtyInput ? qtyInput.value : "");
 
       const list = roomData.shoppingLists.find(l => l.id === selectedListId && !l.closed);
       if (!list) return;
@@ -4213,9 +4257,11 @@
         done: false,
         doneBy: null
       };
+      if (qty) newItem.qty = qty;
       if (known && known.photoId) newItem.photoId = known.photoId;
       list.items.unshift(newItem);
       input.value = "";
+      if (qtyInput) qtyInput.value = "";
       renderItemSuggestions();
       await syncRoom();
     }
@@ -4939,15 +4985,18 @@
         const label = i === 0 ? "Сьогодні" : i === 1 ? "Завтра" : date.toLocaleDateString("uk-UA", { weekday: "short" });
         return { label, icon: weatherInfo(d.weather_code[i])[0], max: d.temperature_2m_max[i], min: d.temperature_2m_min[i], rain: d.precipitation_probability_max ? d.precipitation_probability_max[i] : null };
       });
+      card.classList.toggle("open", weatherOpen);
       card.innerHTML = `
         <div class="weather-now">
           <div class="weather-big">${icon}</div>
           <div class="weather-main">
-            <strong>${fmtTemp(cur.temperature_2m)}</strong>
-            <span>${desc} · відчувається як ${fmtTemp(cur.apparent_temperature)}</span>
-            <small>📍 ${escapeHtml(city.name)} · 💨 ${Math.round(cur.wind_speed_10m)} м/с · 💧 ${Math.round(cur.relative_humidity_2m)}%</small>
+            <strong>${fmtTemp(cur.temperature_2m)} <span class="weather-desc">${desc}</span></strong>
+            <small>📍 ${escapeHtml(city.name)} · відчувається як ${fmtTemp(cur.apparent_temperature)}</small>
           </div>
+          <span class="weather-chev">${weatherOpen ? "▲" : "▼"}</span>
         </div>
+        ${weatherOpen ? `
+        <div class="weather-extra">💨 Вітер ${Math.round(cur.wind_speed_10m)} м/с · 💧 Вологість ${Math.round(cur.relative_humidity_2m)}%</div>
         <div class="weather-days">
           ${days.map(x => `
             <div class="weather-day">
@@ -4957,7 +5006,18 @@
               <i>${fmtTemp(x.min)}</i>
               ${x.rain != null && x.rain >= 30 ? `<em>💧${x.rain}%</em>` : ""}
             </div>`).join("")}
-        </div>`;
+        </div>
+        <div class="weather-foot"><button class="weather-city-link" onclick="event.stopPropagation(); openCityModal()">Змінити місто</button></div>` : ""}`;
+    }
+
+    let weatherOpen = false;
+    function onWeatherCardClick(e) {
+      if (!getCity()) { openCityModal(); return; }
+      if (e && e.target && e.target.closest && e.target.closest(".weather-city-link")) return;
+      if (!weatherData || weatherData.error) { weatherData = null; renderWeather(); return; }
+      weatherOpen = !weatherOpen;
+      if (weatherOpen) loadWeather(false);
+      renderWeather();
     }
 
     function renderCityProfile() {
@@ -5153,6 +5213,9 @@
       const prevItemInput = document.getElementById("addShopItemInput");
       const prevItemText = prevItemInput ? prevItemInput.value : "";
       const prevItemFocused = !!prevItemInput && document.activeElement === prevItemInput;
+      const prevQtyInput = document.getElementById("addShopItemQty");
+      const prevQtyText = prevQtyInput ? prevQtyInput.value : "";
+      const prevQtyFocused = !!prevQtyInput && document.activeElement === prevQtyInput;
 
       if (!activeList) {
         container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Створіть список покупок вище, щоб додавати товари</div>`;
@@ -5180,6 +5243,11 @@
 
             <div class="input-row">
               <input type="text" id="addShopItemInput" placeholder="Додати товар у список..." autocomplete="off" oninput="renderItemSuggestions()" onfocus="renderItemSuggestions()" onkeydown="if(event.key==='Enter') addItemToActiveList()" />
+              <div class="qty-field">
+                <button type="button" class="qty-step" onpointerdown="event.preventDefault()" onclick="stepQty(-1)" aria-label="Менше">−</button>
+                <input type="text" id="addShopItemQty" placeholder="К-сть" maxlength="12" autocomplete="off" inputmode="text" onkeydown="if(event.key==='Enter') addItemToActiveList()" />
+                <button type="button" class="qty-step" onpointerdown="event.preventDefault()" onclick="stepQty(1)" aria-label="Більше">+</button>
+              </div>
               <button class="btn btn-primary add-square" onclick="addItemToActiveList()" aria-label="Додати товар"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
             </div>
             <div class="item-suggest" id="itemSuggestBox"></div>
@@ -5190,7 +5258,7 @@
                   <div class="shop-left">
                     <div class="checkbox"></div>
                     <div>
-                      <div class="shop-name">${escapeHtml(item.name)}</div>
+                      <div class="shop-name">${escapeHtml(item.name)}${qtyBadge(item)}</div>
                       <div class="shop-sub">Додав(ла): ${escapeHtml(displayName(item.by, item.byId))}</div>
                     </div>
                   </div>
@@ -5211,8 +5279,8 @@
                   <div class="shop-left">
                     <div class="checkbox"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></div>
                     <div>
-                      <div class="shop-name">${item.name}</div>
-                      <div class="shop-sub">Купив(ла): ${item.doneBy || ""}</div>
+                      <div class="shop-name">${escapeHtml(item.name)}${qtyBadge(item)}</div>
+                      <div class="shop-sub">Купив(ла): ${escapeHtml(item.doneBy || "")}</div>
                     </div>
                   </div>
                   <div class="shop-right">
@@ -5232,6 +5300,13 @@
         `;
       }
 
+      const newQtyInput = document.getElementById("addShopItemQty");
+      if (newQtyInput) {
+        if (prevQtyText) newQtyInput.value = prevQtyText;
+        if (prevQtyFocused) {
+          try { newQtyInput.focus({ preventScroll: true }); } catch (e) { newQtyInput.focus(); }
+        }
+      }
       const newItemInput = document.getElementById("addShopItemInput");
       if (newItemInput) {
         if (prevItemText) newItemInput.value = prevItemText;
@@ -5279,7 +5354,7 @@
                 <div class="closed-items">
                   ${items.length ? items.map(it => `
                     <div class="closed-item-row">
-                      <span>${it.done ? "✅" : "▫️"} ${escapeHtml(it.name)}${it.photoId ? ` <button type="button" class="item-photo-btn has-photo" style="width:26px;height:26px;font-size:13px;vertical-align:middle;" title="Фото товару" onclick="openItemPhoto(${l.id}, ${Number(it.id)})">🖼️</button>` : ""}</span>
+                      <span>${it.done ? "✅" : "▫️"} ${escapeHtml(it.name)}${qtyBadge(it)}${it.photoId ? ` <button type="button" class="item-photo-btn has-photo" style="width:26px;height:26px;font-size:13px;vertical-align:middle;" title="Фото товару" onclick="openItemPhoto(${l.id}, ${Number(it.id)})">🖼️</button>` : ""}</span>
                       <span class="who">${it.done ? `купив(ла): ${escapeHtml(displayName(it.doneBy || "", it.doneById))}` : "не куплено"}</span>
                     </div>
                   `).join("") : `<div style="color:var(--muted);">У списку не було товарів</div>`}
