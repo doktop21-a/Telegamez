@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
   <title>Моя сім'я — Спільний простір</title>
   <script>
     // Тема (світла / темна / авто) — ставимо до малювання сторінки, щоб не блимало
@@ -1486,8 +1486,10 @@
     .nav-btn.active .nav-icon { background: var(--peach); }
 
     /* Модальні вікна — шторка знизу */
-    .modal-backdrop { align-items: flex-end; padding: 0; background: rgba(37, 29, 24, 0.45); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); padding-bottom: var(--kb, 0px); }
-    .modal-card { max-width: 440px; border-radius: 24px 24px 0 0; padding: 10px 20px calc(22px + env(safe-area-inset-bottom, 0px)); max-height: calc(92vh - var(--kb, 0px)); box-shadow: var(--shadow-strong); animation: sheetUp .22s ease-out; }
+    .modal-backdrop { align-items: flex-end; padding: 0; background: rgba(37, 29, 24, 0.45); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); inset: auto 0 auto 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); }
+    .modal-card { max-width: 440px; border-radius: 24px 24px 0 0; padding: 10px 20px calc(22px + env(safe-area-inset-bottom, 0px)); max-height: calc(var(--vv-h, 100vh) - 16px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; box-shadow: var(--shadow-strong); animation: sheetUp .22s ease-out; }
+    body.kb-open .modal-card { padding-bottom: 14px; }
+    .modal-card > * { flex-shrink: 0; }
     .modal-card::before { content: ""; display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--border); margin: 0 auto 4px; flex-shrink: 0; }
     .modal-card .section-title { font-size: 19px; }
     @keyframes sheetUp { from { transform: translateY(30%); opacity: .6; } }
@@ -5870,11 +5872,21 @@
     (function setupKeyboardHandling() {
       const vv = window.visualViewport;
       if (!vv) return;
+      const root = document.documentElement;
       const update = () => {
         const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-        const open = kb > 120;
-        document.documentElement.style.setProperty("--kb", open ? `${Math.round(kb)}px` : "0px");
-        document.body.classList.toggle("kb-open", open);
+        // клавіатура відкрита, якщо видима область помітно менша за повну висоту екрана
+        const open = kb > 120 || (screen && screen.height && vv.height < screen.height * 0.62 && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));
+        root.style.setProperty("--kb", open ? `${Math.round(kb)}px` : "0px");
+        // шторки прив'язуємо до ВИДИМОЇ області (над клавіатурою)
+        root.style.setProperty("--vv-h", `${Math.round(vv.height)}px`);
+        root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+        document.body.classList.toggle("kb-open", !!open);
+        const a = document.activeElement;
+        if (open && a && a.closest && a.closest(".modal-card")) {
+          clearTimeout(update._t);
+          update._t = setTimeout(() => { try { a.scrollIntoView({ block: "nearest" }); } catch (_) {} }, 60);
+        }
       };
       vv.addEventListener("resize", update);
       vv.addEventListener("scroll", update);
