@@ -1549,6 +1549,14 @@
     .weather-foot { display: flex; justify-content: flex-end; margin-top: 8px; }
     .weather-city-link { border: none; background: transparent; color: var(--peach-strong); font-size: 12px; font-weight: 700; font-family: inherit; cursor: pointer; padding: 4px 0; }
 
+    .qty-edit { border: none; font-family: inherit; cursor: pointer; }
+    .qty-edit.empty { background: transparent; color: var(--muted); border: 1px dashed var(--border-strong); font-weight: 700; padding: 0 7px; }
+    .qty-field-big { height: 52px; width: 100%; }
+    .qty-field-big input { flex: 1; width: auto; height: 50px !important; font-size: 17px; }
+    .qty-field-big .qty-step { width: 52px; height: 50px; font-size: 22px; }
+    .qty-units { display: flex; gap: 6px; flex-wrap: wrap; }
+    .sug-chip.sug-pop { background: var(--green); color: var(--green-text); }
+
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
   </style>
@@ -2020,6 +2028,32 @@
         <span>Профіль</span>
       </button>
     </nav>
+
+    <!-- MODAL: ITEM QUANTITY -->
+    <div class="modal-backdrop" id="qtyModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <span class="section-title" id="qtyModalTitle">Кількість</span>
+          <button class="icon-btn" onclick="closeModal('qtyModal')">✕</button>
+        </div>
+        <div class="qty-field qty-field-big">
+          <button type="button" class="qty-step" onpointerdown="event.preventDefault()" onclick="stepQtyModal(-1)" aria-label="Менше">−</button>
+          <input type="text" id="qtyModalInput" placeholder="Напр. 2 або 1,5 кг" maxlength="12" autocomplete="off" onkeydown="if(event.key==='Enter') saveQtyModal(false)" />
+          <button type="button" class="qty-step" onpointerdown="event.preventDefault()" onclick="stepQtyModal(1)" aria-label="Більше">+</button>
+        </div>
+        <div class="qty-units">
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('шт')">шт</button>
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('кг')">кг</button>
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('г')">г</button>
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('л')">л</button>
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('уп')">уп</button>
+        </div>
+        <div class="input-row">
+          <button class="btn btn-soft btn-full" id="qtyModalClear" onclick="saveQtyModal(true)">Прибрати</button>
+          <button class="btn btn-primary btn-full" onclick="saveQtyModal(false)">Зберегти</button>
+        </div>
+      </div>
+    </div>
 
     <!-- MODAL: CITY / WEATHER -->
     <div class="modal-backdrop" id="cityModal">
@@ -4071,9 +4105,16 @@
         dir = starts.concat(contains);
       }
       dir = dir.slice(0, 8);
-      if (!dir.length) { box.innerHTML = ""; return; }
-      box.innerHTML = `<div class="sug-label">${q ? "Підказки з довідника:" : "Часто купуєте:"}</div>` +
-        dir.map(e => `<button type="button" class="sug-chip" data-name="${escapeHtml(e.name)}" onpointerdown="event.preventDefault()" onclick="addSuggestedItem(this.dataset.name)">+ ${escapeHtml(e.name)}${e.photoId ? " 🖼️" : ""}</button>`).join("");
+      loadPopularItems(false);
+      const ownKeys = new Set(getItemDirectory().map(e => e.key));
+      let pop = popularItems.filter(e => !inList.has(e.key) && e.key !== q && !ownKeys.has(e.key));
+      if (q) pop = pop.filter(e => e.key.includes(q));
+      pop = pop.slice(0, 3);
+      if (!dir.length && !pop.length) { box.innerHTML = ""; return; }
+      const chip = (e, cls) => `<button type="button" class="sug-chip ${cls || ""}" data-name="${escapeHtml(e.name)}" onpointerdown="event.preventDefault()" onclick="addSuggestedItem(this.dataset.name)">+ ${escapeHtml(e.name)}${e.photoId ? " 🖼️" : ""}</button>`;
+      box.innerHTML =
+        (dir.length ? `<div class="sug-label">${q ? "Підказки з довідника:" : "Часто купуєте:"}</div>` + dir.map(e => chip(e)).join("") : "") +
+        (pop.length ? `<div class="sug-label">👥 Інші сім'ї часто купують:</div>` + pop.map(e => chip(e, "sug-pop")).join("") : "");
     }
 
     // ---- Фото товарів ----
@@ -4218,13 +4259,106 @@
       const l = qtyLabel(item && item.qty);
       return l ? ` <span class="qty-badge">${escapeHtml(l)}</span>` : "";
     }
-    function stepQty(delta) {
-      const el = document.getElementById("addShopItemQty");
+    function qtyEditChip(listId, item) {
+      const l = qtyLabel(item && item.qty);
+      return `<button type="button" class="qty-badge qty-edit ${l ? "" : "empty"}" title="Змінити кількість" onclick="event.stopPropagation(); openQtyModal(${Number(listId)}, ${Number(item.id)})">${l ? escapeHtml(l) : "+ к-сть"}</button>`;
+    }
+    let qtyEditTarget = null;
+    function openQtyModal(listId, itemId) {
+      const { list, item } = findListItem(listId, itemId);
+      if (!item || !list || list.closed) return;
+      qtyEditTarget = { listId, itemId };
+      document.getElementById("qtyModalTitle").textContent = `Кількість: ${item.name}`;
+      const inp = document.getElementById("qtyModalInput");
+      inp.value = item.qty || "";
+      document.getElementById("qtyModalClear").style.display = item.qty ? "" : "none";
+      document.getElementById("qtyModal").classList.add("open");
+    }
+    function stepQtyModal(delta) { stepQty(delta, "qtyModalInput"); }
+    function setQtyModalUnit(u) {
+      const inp = document.getElementById("qtyModalInput");
+      const m = String(inp.value || "").match(/^(\d+(?:[.,]\d+)?)/);
+      inp.value = `${m ? m[1] : "1"} ${u}`;
+    }
+    async function saveQtyModal(clear) {
+      if (!qtyEditTarget) return;
+      const { list, item } = findListItem(qtyEditTarget.listId, qtyEditTarget.itemId);
+      closeModal("qtyModal");
+      if (!item || !list || list.closed) return;
+      const q = clear ? "" : normalizeQty(document.getElementById("qtyModalInput").value);
+      if (q) item.qty = q; else delete item.qty;
+      qtyEditTarget = null;
+      renderShopping();
+      await syncRoom();
+    }
+
+    function stepQty(delta, inputId) {
+      const el = document.getElementById(inputId || "addShopItemQty");
       if (!el) return;
       const m = String(el.value || "").match(/^(\d+)(.*)$/);
       let n = m ? parseInt(m[1], 10) : (delta > 0 ? 0 : 1);
       n = Math.max(1, n + delta);
       el.value = m ? `${n}${m[2]}` : String(n);
+    }
+
+    // ===== «Інші сім'ї часто купують» — анонімна спільна статистика =====
+    // MyFamilyApp/popularItems/{ключ} = { n: назва, c: скільки разів куплено, r: { хеш-сім'ї: true } }
+    // Без кодів кімнат та імен: лише назва товару, лічильник і односторонній хеш сім'ї.
+    const POPULAR_MIN_COUNT = 4;      // куплено більше 3 разів
+    const POPULAR_MIN_FAMILIES = 2;   // і щонайменше у 2 різних сім'ях (захист від спаму)
+    let popularItems = [];
+    let popularLoadedAt = 0;
+    let popularLoading = false;
+
+    function popularKey(name) {
+      return normItemName(name).replace(/[.#$\[\]\/]/g, "_").slice(0, 40);
+    }
+    async function familyHash() {
+      const src = "mf-pop:" + String((session && session.roomCode) || "");
+      try {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(src));
+        return Array.from(new Uint8Array(buf)).slice(0, 8).map(b => b.toString(16).padStart(2, "0")).join("");
+      } catch (_) {
+        let h = 5381;
+        for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) >>> 0;
+        return "x" + h.toString(16);
+      }
+    }
+    async function recordGlobalPurchase(name) {
+      try {
+        if (!db || !authUid) return;
+        const clean = String(name || "").trim().replace(/\s+/g, " ").slice(0, 40);
+        const key = popularKey(clean);
+        if (key.length < 2) return;
+        const ref = db.ref(`MyFamilyApp/popularItems/${key}`);
+        await ref.child("c").transaction(v => (Number(v) || 0) + 1);
+        const fam = await familyHash();
+        ref.child(`r/${fam}`).set(true).catch(() => {});
+        ref.child("n").transaction(v => v || clean).catch(() => {});
+      } catch (e) {
+        console.warn("popular:", e && e.message);
+      }
+    }
+    async function loadPopularItems(force) {
+      if (popularLoading || !db || !authUid) return;
+      if (!force && Date.now() - popularLoadedAt < 30 * 60 * 1000) return;
+      popularLoading = true;
+      try {
+        const snap = await db.ref("MyFamilyApp/popularItems").orderByChild("c").limitToLast(60).once("value");
+        const val = snap.val() || {};
+        popularItems = Object.keys(val).map(k => {
+          const v = val[k] || {};
+          return { key: normItemName(v.n || k), name: String(v.n || k), count: Number(v.c) || 0, families: v.r ? Object.keys(v.r).length : 0 };
+        }).filter(x => x.count >= POPULAR_MIN_COUNT && x.families >= POPULAR_MIN_FAMILIES)
+          .sort((a, b) => (b.families - a.families) || (b.count - a.count));
+        popularLoadedAt = Date.now();
+        renderItemSuggestions();
+      } catch (e) {
+        popularLoadedAt = Date.now(); // правила ще не застосовано — не смикаємо базу постійно
+        console.warn("popular load:", e && e.message);
+      } finally {
+        popularLoading = false;
+      }
     }
 
     async function addSuggestedItem(name) {
@@ -4273,7 +4407,10 @@
       item.done = !item.done;
       item.doneBy = item.done ? session.userName : null;
       item.doneById = item.done ? session.userId : null;
+      const countPopular = item.done && !item.popCounted;
+      if (countPopular) item.popCounted = true;
       await syncRoom();
+      if (countPopular) recordGlobalPurchase(item.name);
     }
 
     async function deleteShoppingList(listId) {
@@ -5257,7 +5394,7 @@
                   <div class="shop-left">
                     <div class="checkbox"></div>
                     <div>
-                      <div class="shop-name">${escapeHtml(item.name)}${qtyBadge(item)}</div>
+                      <div class="shop-name">${escapeHtml(item.name)}${qtyEditChip(activeList.id, item)}</div>
                       <div class="shop-sub">Додав(ла): ${escapeHtml(displayName(item.by, item.byId))}</div>
                     </div>
                   </div>
