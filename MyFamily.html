@@ -1524,9 +1524,11 @@
               <button class="btn btn-primary btn-full" onclick="openAuthorModal('support')">💛 Підтримати автора</button>
               <button class="btn btn-soft btn-full" onclick="openAuthorModal('collab')">🤝 Співпраця</button>
             </div>
-            <button class="btn btn-green btn-full" id="watchAdBtn" onclick="watchAdToSupport()">📺 Глянь рекламу — допоможи проєкту</button>
+            <div class="section-sub" style="margin-top:2px;">📺 Глянь рекламу — допоможи проєкту:</div>
+            <button class="btn btn-green btn-full" id="watchAdBtn" onclick="watchAdToSupport()">📺 Глянь рекламу в Telegram</button>
+            <button class="btn btn-soft btn-full" id="watchWebAdBtn" onclick="watchWebAd()">🌐 Глянь рекламу в додатку</button>
+            <div class="web-ad hidden" id="webAdOnDemand" style="margin-top:4px;"></div>
           </div>
-          <div class="web-ad hidden" id="webAdSettings"></div>
           <div class="section-sub" id="profileAppVersion" style="text-align:center; font-size:11px; margin-top:8px;"></div>
 
           <div class="card" style="display:flex; flex-direction:column; gap:10px;">
@@ -1976,14 +1978,45 @@
         try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.warn("AdSense:", e && e.message); }
       }).catch(() => { box.classList.add("hidden"); });
     }
+    // Кнопка «Глянь рекламу в додатку»: показує рекламний блок прямо на сторінці
+    // (AdSense забороняє рекламу у спливаючих вікнах і не має «рекламу за винагороду» для сайтів).
+    function watchWebAd() {
+      if (isInsideTelegram()) {
+        showToast("Цей тип реклами не працює в Telegram. Тут натисніть «Глянь рекламу в Telegram» 📺");
+        return;
+      }
+      if (!ADSENSE_SLOT) {
+        showToast("Реклама в додатку скоро з'явиться. Дякуємо, що хочете допомогти! 💛");
+        return;
+      }
+      const box = document.getElementById("webAdOnDemand");
+      if (!box) return;
+      box.classList.remove("hidden");
+      if (box.dataset.filled !== "1") {
+        box.dataset.filled = "1";
+        box.innerHTML = `<div class="web-ad-label">Реклама · дякуємо за підтримку 💛</div><ins class="adsbygoogle" data-ad-client="${ADSENSE_CLIENT}" data-ad-slot="${ADSENSE_SLOT}" data-ad-format="rectangle" data-full-width-responsive="true"></ins>`;
+        loadAdsenseScript().then(() => {
+          try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.warn("AdSense:", e && e.message); }
+        }).catch(() => {
+          box.classList.add("hidden");
+          box.dataset.filled = "";
+          showToast("Реклама поки недоступна. Дякуємо, що хочете допомогти! 💛");
+        });
+      }
+      setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+      setTimeout(() => {
+        const ins = box.querySelector("ins.adsbygoogle");
+        if (ins && ins.getAttribute("data-ad-status") === "unfilled") {
+          showToast("Зараз реклами немає. Спробуйте пізніше — дякуємо! 💛");
+        }
+      }, 4000);
+    }
+
     function initWebAds() {
-      const ids = ["webAdHub", "webAdSettings"];
+      const ids = ["webAdHub"];
       if (isInsideTelegram()) {
         return; // у Telegram — лише AdsGram
       }
-      // Поза Telegram кнопка AdsGram не працює — ховаємо її
-      const tgAdBtn = document.getElementById("watchAdBtn");
-      if (tgAdBtn) tgAdBtn.style.display = "none";
       if (!ADSENSE_SLOT) return;
       const boxes = ids.map(id => document.getElementById(id)).filter(Boolean);
       boxes.forEach(b => b.classList.remove("hidden"));
@@ -2055,8 +2088,8 @@
 
     async function watchAdToSupport() {
       if (adShowing) return;
-      if (!tg || !tg.initData) {
-        showToast("Реклама показується лише в «Моя сім'я» всередині Telegram. Дякуємо, що ви з нами! 💛");
+      if (!isInsideTelegram()) {
+        showToast("Цей тип реклами працює лише в Telegram. Тут натисніть «Глянь рекламу в додатку» 🌐");
         return;
       }
       if (!ADSGRAM_BLOCK_ID) {
@@ -2087,7 +2120,7 @@
         }
       } finally {
         adShowing = false;
-        if (btn) { btn.disabled = false; btn.textContent = "📺 Глянь рекламу — допоможи проєкту"; }
+        if (btn) { btn.disabled = false; btn.textContent = "📺 Глянь рекламу в Telegram"; }
       }
     }
 
