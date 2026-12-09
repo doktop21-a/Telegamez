@@ -1584,6 +1584,8 @@
     .purchase-name strong { font-size: 14px; overflow-wrap: anywhere; }
     .purchase-name small { font-size: 11px; color: var(--muted); }
 
+    .list-type-chip { height: 26px !important; width: auto !important; padding: 0 22px 0 9px !important; margin: 4px 0 3px; font-size: 12px !important; font-weight: 700; border-radius: 99px !important; background: var(--peach) !important; color: var(--peach-text); border: none !important; max-width: 100%; }
+
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
   </style>
@@ -1751,8 +1753,22 @@
 
           <div class="card" style="padding:12px;">
             <div class="input-row">
-              <input type="text" id="newListNameInput" placeholder="Назва нового списку (напр. Сільпо, Аптека)" />
-              <button class="btn btn-primary" onclick="createShoppingList()">+ Список</button>
+              <input type="text" id="newListNameInput" placeholder="Назва нового списку (напр. Сільпо, Аптека)" onkeydown="if(event.key==='Enter') createShoppingList()" />
+            </div>
+            <div class="input-row" style="margin-top:8px;">
+              <select id="newListType" aria-label="Тип списку">
+                <option value="Продукти">🛒 Продукти</option>
+                <option value="Побутова хімія">🧴 Побутова хімія</option>
+                <option value="Аптека">💊 Аптека</option>
+                <option value="Дім">🏠 Дім</option>
+                <option value="Одяг">👕 Одяг</option>
+                <option value="Діти">🧸 Діти</option>
+                <option value="Техніка">🔌 Техніка</option>
+                <option value="Подарунки">🎁 Подарунки</option>
+                <option value="Зоотовари">🐾 Зоотовари</option>
+                <option value="Інше">📦 Інше</option>
+              </select>
+              <button class="btn btn-primary" style="flex-shrink:0;" onclick="createShoppingList()">+ Список</button>
             </div>
           </div>
 
@@ -1825,6 +1841,13 @@
                 <option value="Комунальні">🏠 Комунальні</option>
                 <option value="Транспорт">⛽ Транспорт</option>
                 <option value="Діти">🧸 Діти</option>
+                <option value="Побутова хімія">🧴 Побутова хімія</option>
+                <option value="Аптека">💊 Аптека</option>
+                <option value="Дім">🏠 Дім</option>
+                <option value="Одяг">👕 Одяг</option>
+                <option value="Техніка">🔌 Техніка</option>
+                <option value="Подарунки">🎁 Подарунки</option>
+                <option value="Зоотовари">🐾 Зоотовари</option>
                 <option value="Інше">📦 Інше</option>
               </select>
             </div>
@@ -4076,6 +4099,22 @@
     }
 
     // Shopping Lists
+    // Типи списків (категорія витрати в бюджеті при закритті)
+    const LIST_TYPES = {"Продукти": "🛒", "Побутова хімія": "🧴", "Аптека": "💊", "Дім": "🏠", "Одяг": "👕", "Діти": "🧸", "Техніка": "🔌", "Подарунки": "🎁", "Зоотовари": "🐾", "Інше": "📦"};
+    function listType(list) {
+      const t = list && list.type;
+      return t && LIST_TYPES[t] ? t : "Продукти";
+    }
+    function listTypeEmoji(list) { return LIST_TYPES[listType(list)]; }
+    async function changeListType(listId, type) {
+      const list = roomData && roomData.shoppingLists.find(l => l.id === listId);
+      if (!list || !LIST_TYPES[type]) return;
+      list.type = type;
+      renderShopping();
+      await syncRoom();
+      showToast(`Тип списку: ${LIST_TYPES[type]} ${type}`);
+    }
+
     async function createShoppingList() {
       const input = document.getElementById("newListNameInput");
       const name = input.value.trim();
@@ -4083,9 +4122,11 @@
         showToast("Введіть назву списку покупок");
         return;
       }
+      const typeSel = document.getElementById("newListType");
       const newList = {
         id: Date.now(),
         name,
+        type: (typeSel && LIST_TYPES[typeSel.value]) ? typeSel.value : "Продукти",
         createdBy: session.userName,
         closed: false,
         items: [],
@@ -4098,8 +4139,9 @@
       selectedListId = newList.id;
       pushFeed("📝", "#FADFD2", `створив(ла) новий список покупок: «${name}»`);
       input.value = "";
+      if (typeSel) typeSel.value = "Продукти";
       await syncRoom();
-      await notifyPartnersInTelegram(`🛒 ${session.userName} створив(ла) новий список покупок: «${name}»`);
+      await notifyPartnersInTelegram(`${listTypeEmoji(newList)} ${session.userName} створив(ла) новий список покупок: «${name}»`);
       showToast(`Список «${name}» створено`);
     }
 
@@ -4669,13 +4711,14 @@
           const tx = roomData.transactions[txIdx];
           tx.amount = amount;
           tx.title = `Чек: ${list.name}`;
+          tx.category = listType(list);
           tx.listId = list.id;
         } else {
           roomData.transactions.unshift({
             id: Date.now(),
             type: "expense",
             title: `Чек: ${list.name}`,
-            category: "Продукти",
+            category: listType(list),
             amount: amount,
             by: session.userName,
             byId: session.userId,
@@ -4867,6 +4910,7 @@
       const newList = {
         id: base,
         name: src.name,
+        type: listType(src),
         createdBy: session.userName,
         closed: false,
         items,
@@ -5453,7 +5497,7 @@
 
       document.getElementById("shoppingListTabs").innerHTML = openLists.map(l => `
         <button class="list-chip ${l.id === selectedListId ? "active" : ""}" onclick="selectShoppingList(${l.id})">
-          ${escapeHtml(l.name)} <span class="chip-count">${Array.isArray(l.items) ? l.items.length : 0}</span>
+          ${listTypeEmoji(l)} ${escapeHtml(l.name)} <span class="chip-count">${Array.isArray(l.items) ? l.items.length : 0}</span>
         </button>
       `).join("");
 
@@ -5484,6 +5528,9 @@
                 <span class="list-dot"></span>
                 <div>
                 <div class="section-title">${escapeHtml(activeList.name)}</div>
+                <select class="list-type-chip" aria-label="Тип списку" onchange="changeListType(${activeList.id}, this.value)">
+                  ${Object.keys(LIST_TYPES).map(t => `<option value="${t}" ${t === listType(activeList) ? "selected" : ""}>${LIST_TYPES[t]} ${t}</option>`).join("")}
+                </select>
                 <div class="section-sub">${todo.length ? `${todo.length} ${todo.length === 1 ? "товар" : (todo.length <= 4 ? "товари" : "товарів")} залишилось` : "Усе куплено"} · ${escapeHtml(activeList.createdBy || "")}</div>
                 </div>
               </div>
@@ -5600,7 +5647,7 @@
                 <div style="display:flex; align-items:center; gap:10px; min-width:0; flex:1; cursor:pointer;" onclick="toggleClosedListItems(${l.id})">
                   <span class="acc-arrow ${expanded ? "open" : ""}">▼</span>
                   <div style="min-width:0;">
-                    <div style="font-weight:750; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(l.name)}</div>
+                    <div style="font-weight:750; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${listTypeEmoji(l)} ${escapeHtml(l.name)}</div>
                     <div style="font-size:11px; color:var(--muted);">
                       ${items.length} ${items.length === 1 ? "товар" : (items.length >= 2 && items.length <= 4 ? "товари" : "товарів")} • Закрив(ла): ${escapeHtml(l.closedBy || "")} • ${escapeHtml(l.closedAt || "")}
                       ${l.totalAmount > 0 ? ` • <strong>${Number(l.totalAmount).toLocaleString("uk-UA")} грн</strong>${l.expenseDeleted ? " (видалено з бюджету)" : ""}` : ""}
