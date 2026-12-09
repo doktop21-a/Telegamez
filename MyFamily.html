@@ -3711,6 +3711,16 @@
       showToast("Фото прибрано");
     }
 
+    async function deleteListItem(listId, itemId) {
+      const { list, item } = findListItem(listId, itemId);
+      if (!list || !item || list.closed) return;
+      if (!confirm(`Видалити «${item.name}» зі списку?`)) return;
+      list.items = list.items.filter(i => i !== item);
+      cleanupItemPhotos([item.photoId]);
+      await syncRoom();
+      showToast("Товар видалено");
+    }
+
     async function addSuggestedItem(name) {
       const input = document.getElementById("addShopItemInput");
       if (!input || !name) return;
@@ -4445,8 +4455,8 @@
                     </div>
                   </div>
                   <div class="shop-right">
-                    <span class="badge badge-peach">${escapeHtml(displayName(item.by, item.byId))}</span>
                     ${itemPhotoButton(activeList.id, item, true)}
+                    <button type="button" class="icon-btn danger" style="width:34px;height:34px;flex-shrink:0;" title="Видалити товар" onclick="event.stopPropagation(); deleteListItem(${activeList.id}, ${Number(item.id)})"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
                   </div>
                 </div>
               `).join("")}
@@ -4468,6 +4478,7 @@
                   <div class="shop-right">
                     <span class="badge badge-green">Куплено</span>
                     ${itemPhotoButton(activeList.id, item, false)}
+                    <button type="button" class="icon-btn danger" style="width:34px;height:34px;flex-shrink:0;" title="Видалити товар" onclick="event.stopPropagation(); deleteListItem(${activeList.id}, ${Number(item.id)})"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
                   </div>
                 </div>
               `).join("")}
