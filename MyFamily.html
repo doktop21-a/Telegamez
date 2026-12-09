@@ -747,6 +747,32 @@
     }
     .sug-chip:active { transform: scale(0.97); }
 
+    .item-photo-btn {
+      flex-shrink: 0;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid rgba(0,0,0,0.06);
+      background: #F8F2EC;
+      font-size: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .item-photo-btn.has-photo {
+      background: #E1EFFA;
+      border-color: rgba(60,120,200,0.25);
+    }
+    .shop-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
     .shop-item {
       display: flex;
       align-items: center;
@@ -1685,6 +1711,27 @@
     </div>
 
     <!-- MODAL: VIEW RECEIPT -->
+    <div class="modal-backdrop" id="itemPhotoModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <span class="section-title" id="itemPhotoTitle">Фото товару</span>
+          <button class="icon-btn" onclick="closeModal('itemPhotoModal')">✕</button>
+        </div>
+        <div class="section-sub" id="itemPhotoSub">Додайте фото, щоб було зрозуміло, який саме товар шукати.</div>
+        <div id="itemPhotoLoader" class="loader-box" style="display:none;">Завантаження фото...</div>
+        <img id="itemPhotoImg" class="preview-img" style="max-height:55vh; display:none;" alt="Фото товару" />
+        <div id="itemPhotoActions" style="display:flex; flex-direction:column; gap:8px;">
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('itemPhotoCameraInput').click()">📷 Зробити фото</button>
+            <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('itemPhotoFileInput').click()">🖼️ З галереї</button>
+          </div>
+          <button class="btn btn-soft btn-full" type="button" id="itemPhotoRemoveBtn" style="display:none; color:#B5482F;" onclick="removeItemPhoto()">Прибрати фото</button>
+        </div>
+        <input type="file" id="itemPhotoCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="handleItemPhotoChange(event)" />
+        <input type="file" id="itemPhotoFileInput" accept="image/*" style="display:none;" onchange="handleItemPhotoChange(event)" />
+      </div>
+    </div>
+
     <div class="modal-backdrop" id="viewReceiptModal">
       <div class="modal-card">
         <div class="section-header">
@@ -1699,7 +1746,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.6";
+    const APP_VERSION = "1.7";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -3516,8 +3563,9 @@
           if (entry) {
             entry.count += 1;
             if (ts > entry.last) { entry.last = ts; entry.name = name; }
+            if (it.photoId && ts >= entry.photoTs) { entry.photoId = it.photoId; entry.photoTs = ts; }
           } else {
-            map.set(key, { key, name, count: 1, last: ts });
+            map.set(key, { key, name, count: 1, last: ts, photoId: it.photoId || null, photoTs: it.photoId ? ts : -1 });
           }
         });
       });
@@ -3541,7 +3589,126 @@
       dir = dir.slice(0, 8);
       if (!dir.length) { box.innerHTML = ""; return; }
       box.innerHTML = `<div class="sug-label">${q ? "Підказки з довідника:" : "Часто купуєте:"}</div>` +
-        dir.map(e => `<button type="button" class="sug-chip" data-name="${escapeHtml(e.name)}" onpointerdown="event.preventDefault()" onclick="addSuggestedItem(this.dataset.name)">+ ${escapeHtml(e.name)}</button>`).join("");
+        dir.map(e => `<button type="button" class="sug-chip" data-name="${escapeHtml(e.name)}" onpointerdown="event.preventDefault()" onclick="addSuggestedItem(this.dataset.name)">+ ${escapeHtml(e.name)}${e.photoId ? " 🖼️" : ""}</button>`).join("");
+    }
+
+    // ---- Фото товарів ----
+    // Зберігаються окремо від кімнати: MyFamilyApp/receipts/{room}/itemPhotos/{photoId}
+    // (той самий захищений розділ, що й чеки — нові правила Firebase не потрібні).
+    // У товарі лише позначка photoId; фото вантажиться по дотику.
+    // Одне фото може належати кільком товарам з однаковою назвою (через довідник).
+    const itemPhotoCache = {};
+    let itemPhotoTarget = null; // { listId, itemId }
+
+    function itemPhotoRef(photoId) {
+      return db.ref(`MyFamilyApp/receipts/${session.roomCode}/itemPhotos/${photoId}`);
+    }
+
+    function itemPhotoButton(listId, item, editable) {
+      if (!item) return "";
+      if (!item.photoId && !editable) return "";
+      const has = !!item.photoId;
+      return `<button type="button" class="item-photo-btn ${has ? "has-photo" : ""}" title="${has ? "Фото товару" : "Додати фото товару"}" onclick="event.stopPropagation(); openItemPhoto(${Number(listId)}, ${Number(item.id)})">${has ? "🖼️" : "📷"}</button>`;
+    }
+
+    function findListItem(listId, itemId) {
+      const list = roomData && roomData.shoppingLists.find(l => l.id === listId);
+      const item = list && Array.isArray(list.items) ? list.items.find(i => Number(i.id) === Number(itemId)) : null;
+      return { list, item };
+    }
+
+    function isPhotoUsedElsewhere(photoId) {
+      if (!photoId || !roomData) return false;
+      return roomData.shoppingLists.some(l => (Array.isArray(l.items) ? l.items : []).some(i => i && i.photoId === photoId));
+    }
+
+    function cleanupItemPhotos(photoIds) {
+      if (!db || !session || !session.roomCode) return;
+      Array.from(new Set((photoIds || []).filter(Boolean))).forEach(pid => {
+        if (isPhotoUsedElsewhere(pid)) return;
+        delete itemPhotoCache[pid];
+        itemPhotoRef(pid).remove().catch(() => {});
+      });
+    }
+
+    async function openItemPhoto(listId, itemId) {
+      const { list, item } = findListItem(listId, itemId);
+      if (!list || !item) return;
+      itemPhotoTarget = { listId, itemId: item.id };
+      const editable = !list.closed;
+      const img = document.getElementById("itemPhotoImg");
+      const loader = document.getElementById("itemPhotoLoader");
+      document.getElementById("itemPhotoTitle").textContent = item.name;
+      document.getElementById("itemPhotoSub").style.display = item.photoId ? "none" : "";
+      document.getElementById("itemPhotoActions").style.display = editable ? "flex" : "none";
+      document.getElementById("itemPhotoRemoveBtn").style.display = item.photoId ? "" : "none";
+      img.style.display = "none";
+      img.removeAttribute("src");
+      loader.style.display = "none";
+      document.getElementById("itemPhotoModal").classList.add("open");
+      if (!item.photoId) return;
+
+      const pid = item.photoId;
+      if (itemPhotoCache[pid]) {
+        img.src = itemPhotoCache[pid];
+        img.style.display = "block";
+        return;
+      }
+      loader.textContent = "Завантаження фото...";
+      loader.style.display = "flex";
+      try {
+        const snap = await itemPhotoRef(pid).once("value");
+        const data = snap.val();
+        if (!itemPhotoTarget || itemPhotoTarget.itemId !== item.id) return;
+        if (data) {
+          itemPhotoCache[pid] = data;
+          img.src = data;
+          img.style.display = "block";
+          loader.style.display = "none";
+        } else {
+          loader.textContent = "Фото не знайдено — можна додати нове";
+        }
+      } catch (err) {
+        console.error(err);
+        loader.textContent = "Не вдалося завантажити фото";
+      }
+    }
+
+    function handleItemPhotoChange(event) {
+      processPickedImage(event, async (dataUrl) => {
+        if (!itemPhotoTarget) return;
+        const { list, item } = findListItem(itemPhotoTarget.listId, itemPhotoTarget.itemId);
+        if (!list || !item || list.closed) return;
+        const oldPid = item.photoId || null;
+        const pid = `p${Date.now()}${Math.floor(Math.random() * 1000)}`;
+        const loader = document.getElementById("itemPhotoLoader");
+        loader.textContent = "Зберігаю фото...";
+        loader.style.display = "flex";
+        try {
+          await itemPhotoRef(pid).set(dataUrl);
+          itemPhotoCache[pid] = dataUrl;
+          item.photoId = pid;
+          cleanupItemPhotos([oldPid]);
+          await syncRoom();
+          closeModal("itemPhotoModal");
+          showToast("Фото товару збережено");
+        } catch (err) {
+          console.error(err);
+          loader.textContent = "Не вдалося зберегти фото";
+        }
+      }, { maxSide: 640, quality: 0.66 });
+    }
+
+    async function removeItemPhoto() {
+      if (!itemPhotoTarget) return;
+      const { list, item } = findListItem(itemPhotoTarget.listId, itemPhotoTarget.itemId);
+      if (!list || !item || !item.photoId) return;
+      const oldPid = item.photoId;
+      item.photoId = null;
+      cleanupItemPhotos([oldPid]);
+      closeModal("itemPhotoModal");
+      await syncRoom();
+      showToast("Фото прибрано");
     }
 
     async function addSuggestedItem(name) {
@@ -3561,14 +3728,18 @@
       if (!list) return;
       if (!Array.isArray(list.items)) list.items = [];
 
-      list.items.unshift({
+      // Якщо цей товар уже був у довіднику з фото — підставляємо те саме фото
+      const known = getItemDirectory().find(e => e.key === normItemName(itemName));
+      const newItem = {
         id: Date.now(),
         name: itemName,
         by: session.userName,
         byId: session.userId,
         done: false,
         doneBy: null
-      });
+      };
+      if (known && known.photoId) newItem.photoId = known.photoId;
+      list.items.unshift(newItem);
       input.value = "";
       renderItemSuggestions();
       await syncRoom();
@@ -3611,7 +3782,9 @@
       }
       delete receiptCache[listId];
 
+      const removedItems = Array.isArray(list.items) ? list.items : [];
       roomData.shoppingLists = roomData.shoppingLists.filter(l => l.id !== listId);
+      cleanupItemPhotos(removedItems.map(i => i && i.photoId));
       if (selectedListId === listId) selectedListId = null;
       await syncRoom();
       showToast("Список видалено");
@@ -3687,7 +3860,7 @@
     }
 
     // Спільна обробка фото (камера або галерея): перевірка, стиснення до JPEG
-    function processPickedImage(event, onDone) {
+    function processPickedImage(event, onDone, opts) {
       const input = event.target;
       const file = input.files && input.files[0];
       if (!file) return;
@@ -3705,7 +3878,7 @@
       reader.onload = function (e) {
         const img = new Image();
         img.onload = function () {
-          const maxSide = 760;
+          const maxSide = (opts && opts.maxSide) || 760;
           let w = img.width;
           let h = img.height;
           if (w > maxSide || h > maxSide) {
@@ -3723,7 +3896,7 @@
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, w, h);
           input.value = "";
-          onDone(canvas.toDataURL("image/jpeg", 0.68));
+          onDone(canvas.toDataURL("image/jpeg", (opts && opts.quality) || 0.68));
         };
         img.onerror = function () {
           input.value = "";
@@ -4271,7 +4444,10 @@
                       <div class="shop-sub">Додав(ла): ${escapeHtml(displayName(item.by, item.byId))}</div>
                     </div>
                   </div>
-                  <span class="badge badge-peach">${escapeHtml(displayName(item.by, item.byId))}</span>
+                  <div class="shop-right">
+                    <span class="badge badge-peach">${escapeHtml(displayName(item.by, item.byId))}</span>
+                    ${itemPhotoButton(activeList.id, item, true)}
+                  </div>
                 </div>
               `).join("")}
 
@@ -4289,7 +4465,10 @@
                       <div class="shop-sub">Купив(ла): ${item.doneBy || ""}</div>
                     </div>
                   </div>
-                  <span class="badge badge-green">Куплено</span>
+                  <div class="shop-right">
+                    <span class="badge badge-green">Куплено</span>
+                    ${itemPhotoButton(activeList.id, item, false)}
+                  </div>
                 </div>
               `).join("")}
 
@@ -4350,7 +4529,7 @@
                 <div class="closed-items">
                   ${items.length ? items.map(it => `
                     <div class="closed-item-row">
-                      <span>${it.done ? "✅" : "▫️"} ${escapeHtml(it.name)}</span>
+                      <span>${it.done ? "✅" : "▫️"} ${escapeHtml(it.name)}${it.photoId ? ` <button type="button" class="item-photo-btn has-photo" style="width:26px;height:26px;font-size:13px;vertical-align:middle;" title="Фото товару" onclick="openItemPhoto(${l.id}, ${Number(it.id)})">🖼️</button>` : ""}</span>
                       <span class="who">${it.done ? `купив(ла): ${escapeHtml(displayName(it.doneBy || "", it.doneById))}` : "не куплено"}</span>
                     </div>
                   `).join("") : `<div style="color:var(--muted);">У списку не було товарів</div>`}
