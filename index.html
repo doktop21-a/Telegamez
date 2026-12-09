@@ -119,6 +119,7 @@
       background: rgba(255, 255, 255, 0.05); color: var(--text); border: 1px solid var(--border-strong);
       transition: background .15s ease, transform .15s ease;
     }
+    .app-media-side { display: flex; flex-direction: column; gap: 12px; }
     .shots-btn { white-space: nowrap; }
     .shots-btn:hover { background: rgba(255, 255, 255, 0.1); transform: translateY(-1px); }
     .shots-btn small { color: var(--muted); font-weight: 500; }
@@ -126,11 +127,12 @@
     .shots-thumbs img { flex: 1 1 0; width: 0; min-width: 0; height: auto; aspect-ratio: 780 / 1688; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; opacity: .85; transition: opacity .15s; }
     .shots-thumbs img:hover { opacity: 1; }
     @media (max-width: 760px) {
-      .app-media { flex-direction: row; align-items: center; gap: 16px; }
-      .app-logo { width: 128px; max-width: 128px; border-radius: 26px; }
-      .app-media-side { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-      .shots-btn { max-width: none; }
-      .shots-thumbs { max-width: none; }
+      .app-media { flex-direction: row; align-items: stretch; gap: 14px; }
+      .app-logo { width: 140px; max-width: 140px; height: 140px; border-radius: 26px; }
+      .app-media-side { flex: 1; min-width: 0; height: 140px; display: flex; flex-direction: column; gap: 8px; }
+      .shots-btn { max-width: none; padding: 10px 12px; flex-shrink: 0; }
+      .shots-thumbs { max-width: none; flex: 1 1 0; min-height: 0; }
+      .shots-thumbs img { height: 100%; aspect-ratio: auto; object-position: top; }
     }
 
     /* Галерея скріншотів */
