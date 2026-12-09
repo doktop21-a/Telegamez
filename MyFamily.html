@@ -844,6 +844,22 @@
       -webkit-tap-highlight-color: transparent;
     }
     .sug-chip:active { transform: scale(0.97); }
+    /* «Вгадувач» товарів під полем введення: один рядок, гортається вбік */
+    .item-auto {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 6px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      margin-top: -4px;
+      padding-bottom: 2px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .item-auto::-webkit-scrollbar { display: none; }
+    .item-auto:empty { display: none; }
+    .item-auto .sug-chip { flex-shrink: 0; max-width: 78%; font-weight: 600; }
+    .item-auto .sug-chip b { font-weight: 800; }
 
     .item-photo-btn {
       flex-shrink: 0;
@@ -1567,6 +1583,7 @@
     .qty-field-big .qty-step { width: 52px; height: 50px; font-size: 22px; }
     .qty-units { display: flex; gap: 6px; flex-wrap: wrap; }
     .sug-chip.sug-pop { background: var(--green); color: var(--green-text); }
+    .sug-chip.sug-dict { background: var(--surface-soft); color: inherit; box-shadow: inset 0 0 0 1px var(--border); }
 
     .shop-item { cursor: default; }
     button.checkbox { background: transparent; padding: 0; cursor: pointer; position: relative; font-family: inherit; color: #fff; }
@@ -2327,7 +2344,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "2.1";
+    const APP_VERSION = "2.2";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -5076,14 +5093,88 @@
       return Array.from(map.values()).sort((a, b) => (b.count - a.count) || (b.last - a.last));
     }
 
+    // ===== Вбудований словник товарів для автопідказок під час введення =====
+    // Нічого не зберігаємо в базі: це лише підказки. Порядок у рядку = пріоритет (популярніші раніше).
+    const PRODUCT_DICT_RAW = {
+      uk: "Молоко|Хліб|Яйця|Масло вершкове|Сир твердий|Сир кисломолочний|Сметана|Кефір|Йогурт|Ряжанка|Вершки|Морозиво|Майонез|Кетчуп|Гірчиця|Олія соняшникова|Олія оливкова|Цукор|Сіль|Борошно|Рис|Гречка|Вівсянка|Пшоно|Макарони|Спагеті|Манка|Булгур|Кус-кус|Квасоля|Горох|Сочевиця|Кукурудза консервована|Горошок консервований|Батон|Багет|Лаваш|Булочки|Хлібці|Сухарі|Печиво|Пряники|Вафлі|Цукерки|Шоколад|Торт|Тістечка|Круасани|Зефір|Халва|Мед|Варення|Джем|Згущене молоко|Какао|Кава|Кава розчинна|Чай чорний|Чай зелений|Сік|Вода|Вода мінеральна|Вода газована|Компот|Лимонад|Кола|Пиво|Вино|Шампанське|Квас|Картопля|Морква|Цибуля|Часник|Буряк|Капуста|Капуста цвітна|Броколі|Огірки|Помідори|Перець болгарський|Перець гострий|Кабачки|Баклажани|Гарбуз|Редиска|Редька|Селера|Шпинат|Салат|Кріп|Петрушка|Зелена цибуля|Базилік|Рукола|Гриби|Печериці|Імбир|Лимони|Апельсини|Мандарини|Грейпфрут|Яблука|Груші|Банани|Виноград|Ківі|Ананас|Манго|Авокадо|Гранат|Персики|Нектарини|Абрикоси|Сливи|Черешні|Вишні|Полуниця|Малина|Чорниця|Смородина|Кавун|Диня|Хурма|Фініки|Родзинки|Курага|Чорнослив|Горіхи волоські|Мигдаль|Арахіс|Фундук|Кеш'ю|Насіння соняшнику|Мак|Кунжут|Курка|Куряче філе|Курячі стегна|Курячі крильця|Курячі ніжки|Курячі серця|Куряча печінка|Індичка|Свинина|Яловичина|Телятина|Баранина|Фарш|Фарш свинячий|Фарш курячий|Сало|Бекон|Ковбаса|Ковбаса варена|Ковбаса копчена|Сосиски|Сардельки|Шинка|Паштет|Пельмені|Вареники|Млинці|Котлети|Риба|Оселедець|Скумбрія|Лосось|Хек|Минтай|Тунець консервований|Шпроти|Крабові палички|Креветки|Кальмари|Ікра|Пармезан|Моцарела|Бринза|Фета|Плавлений сир|Сирки глазуровані|Дріжджі|Розпушувач|Ванілін|Сода харчова|Крохмаль|Оцет|Соєвий соус|Томатна паста|Соус|Перець чорний|Лавровий лист|Паприка|Кориця|Приправа|Оливки|Маслини|Огірки мариновані|Консервація|Тушонка|Шоколадна паста|Арахісова паста|Мюслі|Пластівці|Чіпси|Сухарики|Попкорн|Снеки|Батончики|Жуйка|Дитяче харчування|Дитяча суміш|Дитяче пюре|Підгузки|Дитячі серветки|Корм для котів|Корм для собак|Наповнювач для котів|Туалетний папір|Паперові рушники|Серветки|Вологі серветки|Мило|Рідке мило|Шампунь|Бальзам для волосся|Гель для душу|Зубна паста|Зубна щітка|Зубна нитка|Ополіскувач для рота|Дезодорант|Крем для рук|Крем для обличчя|Бритви|Піна для гоління|Ватні диски|Ватні палички|Прокладки|Тампони|Пральний порошок|Гель для прання|Кондиціонер для білизни|Плямовивідник|Засіб для посуду|Таблетки для посудомийки|Засіб для чищення|Засіб для скла|Засіб для підлоги|Засіб для унітазу|Відбілювач|Губки|Ганчірки|Пакети для сміття|Харчова плівка|Фольга|Пергамент|Зип-пакети|Батарейки|Лампочки|Свічки|Сірники|Запальничка|Скотч|Ліки|Вітаміни|Парацетамол|Ібупрофен|Пластир|Бинт|Йод|Перекис водню|Краплі в ніс|Таблетки від горла|Вугілля активоване|Термометр|Маски|Антисептик",
+      en: "Milk|Bread|Eggs|Butter|Cheese|Cottage cheese|Sour cream|Kefir|Yogurt|Cream|Ice cream|Mayonnaise|Ketchup|Mustard|Sunflower oil|Olive oil|Sugar|Salt|Flour|Rice|Buckwheat|Oatmeal|Pasta|Spaghetti|Noodles|Beans|Lentils|Chickpeas|Canned corn|Peas|Baguette|Buns|Crackers|Cookies|Biscuits|Waffles|Candy|Chocolate|Cake|Croissants|Marshmallows|Honey|Jam|Condensed milk|Cocoa|Coffee|Instant coffee|Tea|Green tea|Juice|Water|Mineral water|Sparkling water|Lemonade|Cola|Beer|Wine|Champagne|Potatoes|Carrots|Onions|Garlic|Beets|Cabbage|Cauliflower|Broccoli|Cucumbers|Tomatoes|Bell peppers|Chili peppers|Zucchini|Eggplant|Pumpkin|Radishes|Celery|Spinach|Lettuce|Dill|Parsley|Green onions|Basil|Arugula|Mushrooms|Ginger|Lemons|Oranges|Tangerines|Grapefruit|Apples|Pears|Bananas|Grapes|Kiwi|Pineapple|Mango|Avocado|Pomegranate|Peaches|Nectarines|Apricots|Plums|Cherries|Strawberries|Raspberries|Blueberries|Watermelon|Melon|Dates|Raisins|Walnuts|Almonds|Peanuts|Hazelnuts|Cashews|Sunflower seeds|Chicken|Chicken breast|Chicken thighs|Chicken wings|Turkey|Pork|Beef|Veal|Lamb|Minced meat|Bacon|Sausage|Hot dogs|Ham|Pate|Dumplings|Pancakes|Fish|Herring|Mackerel|Salmon|Tuna|Shrimp|Squid|Parmesan|Mozzarella|Feta|Cream cheese|Yeast|Baking powder|Vanilla|Baking soda|Starch|Vinegar|Soy sauce|Tomato paste|Sauce|Black pepper|Bay leaves|Paprika|Cinnamon|Spices|Olives|Pickles|Canned food|Nutella|Peanut butter|Granola|Cereal|Chips|Popcorn|Snacks|Granola bars|Chewing gum|Baby food|Baby formula|Diapers|Baby wipes|Cat food|Dog food|Cat litter|Toilet paper|Paper towels|Napkins|Wet wipes|Soap|Liquid soap|Shampoo|Conditioner|Shower gel|Toothpaste|Toothbrush|Dental floss|Mouthwash|Deodorant|Hand cream|Face cream|Razors|Shaving foam|Cotton pads|Cotton buds|Pads|Tampons|Laundry detergent|Fabric softener|Stain remover|Dish soap|Dishwasher tablets|Cleaner|Glass cleaner|Floor cleaner|Toilet cleaner|Bleach|Sponges|Cloths|Trash bags|Cling film|Foil|Baking paper|Zip bags|Batteries|Light bulbs|Candles|Matches|Lighter|Tape|Medicine|Vitamins|Paracetamol|Ibuprofen|Band-aids|Bandage|Nasal drops|Throat lozenges|Thermometer|Face masks|Hand sanitizer",
+      pl: "Mleko|Chleb|Jajka|Masło|Ser żółty|Twaróg|Śmietana|Kefir|Jogurt|Maślanka|Śmietanka|Lody|Majonez|Keczup|Musztarda|Olej słonecznikowy|Oliwa z oliwek|Cukier|Sól|Mąka|Ryż|Kasza gryczana|Płatki owsiane|Kasza jaglana|Makaron|Spaghetti|Kasza manna|Kuskus|Fasola|Groch|Soczewica|Kukurydza konserwowa|Groszek konserwowy|Bagietka|Bułki|Pieczywo chrupkie|Herbatniki|Ciastka|Wafle|Cukierki|Czekolada|Tort|Ciasto|Rogaliki|Pianki|Chałwa|Miód|Dżem|Mleko skondensowane|Kakao|Kawa|Kawa rozpuszczalna|Herbata|Herbata zielona|Sok|Woda|Woda mineralna|Woda gazowana|Kompot|Lemoniada|Cola|Piwo|Wino|Szampan|Ziemniaki|Marchew|Cebula|Czosnek|Buraki|Kapusta|Kalafior|Brokuły|Ogórki|Pomidory|Papryka|Papryczka chili|Cukinia|Bakłażan|Dynia|Rzodkiewka|Seler|Szpinak|Sałata|Koperek|Pietruszka|Szczypiorek|Bazylia|Rukola|Grzyby|Pieczarki|Imbir|Cytryny|Pomarańcze|Mandarynki|Grejpfrut|Jabłka|Gruszki|Banany|Winogrona|Kiwi|Ananas|Mango|Awokado|Granat|Brzoskwinie|Nektarynki|Morele|Śliwki|Czereśnie|Wiśnie|Truskawki|Maliny|Borówki|Porzeczki|Arbuz|Melon|Daktyle|Rodzynki|Orzechy włoskie|Migdały|Orzeszki ziemne|Orzechy laskowe|Nerkowce|Pestki słonecznika|Mak|Sezam|Kurczak|Filet z kurczaka|Udka z kurczaka|Skrzydełka|Indyk|Wieprzowina|Wołowina|Cielęcina|Jagnięcina|Mięso mielone|Słonina|Boczek|Kiełbasa|Parówki|Szynka|Pasztet|Pierogi|Naleśniki|Kotlety|Ryba|Śledź|Makrela|Łosoś|Mintaj|Tuńczyk w puszce|Szprotki|Paluszki krabowe|Krewetki|Kalmary|Parmezan|Mozzarella|Bryndza|Feta|Serek topiony|Drożdże|Proszek do pieczenia|Cukier waniliowy|Soda oczyszczona|Skrobia|Ocet|Sos sojowy|Koncentrat pomidorowy|Sos|Pieprz czarny|Liść laurowy|Papryka słodka|Cynamon|Przyprawy|Oliwki|Ogórki kiszone|Konserwy|Nutella|Masło orzechowe|Musli|Płatki śniadaniowe|Chipsy|Popcorn|Przekąski|Batoniki|Guma do żucia|Jedzenie dla dzieci|Mleko modyfikowane|Pieluchy|Chusteczki dla dzieci|Karma dla kota|Karma dla psa|Żwirek dla kota|Papier toaletowy|Ręczniki papierowe|Serwetki|Chusteczki nawilżane|Mydło|Mydło w płynie|Szampon|Odżywka do włosów|Żel pod prysznic|Pasta do zębów|Szczoteczka do zębów|Nić dentystyczna|Płyn do płukania ust|Dezodorant|Krem do rąk|Krem do twarzy|Maszynki do golenia|Pianka do golenia|Płatki kosmetyczne|Patyczki higieniczne|Podpaski|Tampony|Proszek do prania|Żel do prania|Płyn do płukania|Odplamiacz|Płyn do naczyń|Tabletki do zmywarki|Środek czyszczący|Płyn do szyb|Płyn do podłóg|Środek do WC|Wybielacz|Gąbki|Ściereczki|Worki na śmieci|Folia spożywcza|Folia aluminiowa|Papier do pieczenia|Woreczki strunowe|Baterie|Żarówki|Świeczki|Zapałki|Zapalniczka|Taśma klejąca|Leki|Witaminy|Paracetamol|Ibuprofen|Plastry|Bandaż|Jodyna|Woda utleniona|Krople do nosa|Tabletki na gardło|Węgiel aktywny|Termometr|Maseczki|Środek do dezynfekcji"
+    };
+    const PRODUCT_DICT = {};
+    function productDict(lang) {
+      if (!PRODUCT_DICT[lang]) {
+        const raw = PRODUCT_DICT_RAW[lang] || "";
+        PRODUCT_DICT[lang] = raw.split("|").map((name, i) => ({ name, key: normItemName(name), rank: i, dict: true }));
+      }
+      return PRODUCT_DICT[lang];
+    }
+    // Для порівняння: однакові апострофи, «ґ» = «г», «ё» = «е»
+    function acNorm(s) {
+      return normItemName(s).replace(/[’ʼ`´‘]/g, "'").replace(/ґ/g, "г").replace(/ё/g, "е");
+    }
+    // 0 — назва починається з введеного, 1 — якесь слово в назві починається з введеного, -1 — не підходить
+    function acMatchLevel(name, q) {
+      const n = acNorm(name);
+      if (n.startsWith(q)) return 0;
+      if (n.split(/[\s\-(/]+/).some(w => w.startsWith(q))) return 1;
+      return -1;
+    }
+    function highlightPrefix(name, q) {
+      const n = acNorm(name);
+      let idx = n.startsWith(q) ? 0 : -1;
+      if (idx < 0) {
+        const m = n.match(new RegExp("(^|[\\s\\-(/])" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+        if (m) idx = m.index + m[1].length;
+      }
+      if (idx < 0 || n.length !== name.length) return escapeHtml(name);
+      return escapeHtml(name.slice(0, idx)) + "<b>" + escapeHtml(name.slice(idx, idx + q.length)) + "</b>" + escapeHtml(name.slice(idx + q.length));
+    }
+    // Автопідказки під полем: товари сім'ї + «Інші сім'ї» + вбудований словник
+    function getAutocompleteItems(qRaw, inList, limit) {
+      const q = acNorm(qRaw);
+      if (!q) return [];
+      const seen = new Set(inList);
+      seen.add(normItemName(qRaw));
+      const out = [];
+      const push = (e, src, lvl) => {
+        if (seen.has(e.key)) return;
+        seen.add(e.key);
+        out.push({ name: e.name, key: e.key, photoId: e.photoId || null, src, lvl });
+      };
+      const fam = getItemDirectory();
+      const dicts = [productDict(currentLang)];
+      if (currentLang !== "uk" && I18N_CYR.test(qRaw)) dicts.push(productDict("uk"));
+      // спершу все, що починається з введеного, потім збіги з початком другого слова
+      [0, 1].forEach(lvl => {
+        fam.forEach(e => { if (acMatchLevel(e.name, q) === lvl) push(e, "fam", lvl); });
+        (popularItems || []).forEach(e => { if (acMatchLevel(e.name, q) === lvl) push(e, "pop", lvl); });
+        dicts.forEach(d => d.forEach(e => { if (acMatchLevel(e.name, q) === lvl) push(e, "dict", lvl); }));
+      });
+      return out.slice(0, limit || 12);
+    }
+
     function renderItemSuggestions() {
       const box = document.getElementById("itemSuggestBox");
       const input = document.getElementById("addShopItemInput");
+      const auto = document.getElementById("itemAutoBox");
       if (!box || !input || !roomData) return;
       const list = roomData.shoppingLists.find(l => l.id === selectedListId && !l.closed);
-      if (!list) { box.innerHTML = ""; return; }
+      if (!list) { box.innerHTML = ""; if (auto) auto.innerHTML = ""; return; }
       const inList = new Set((Array.isArray(list.items) ? list.items : []).filter(i => !i.done).map(i => normItemName(i.name)));
       const q = normItemName(input.value);
+      // Під час введення — «вгадувач» одразу під полем (видно над клавіатурою)
+      if (auto) {
+        if (q) {
+          loadPopularItems(false);
+          const qa = acNorm(input.value);
+          const items = getAutocompleteItems(input.value, inList, 12);
+          box.innerHTML = "";
+          auto.innerHTML = items.map(e => `<button type="button" class="sug-chip ac-chip ${e.src === "dict" ? "sug-dict" : (e.src === "pop" ? "sug-pop" : "")}" data-name="${escapeHtml(e.name)}" onpointerdown="event.preventDefault()" onclick="addSuggestedItem(this.dataset.name)"><span data-no-i18n>${highlightPrefix(e.name, qa)}</span>${e.photoId ? " 🖼️" : ""}</button>`).join("");
+          auto.scrollLeft = 0;
+          return;
+        }
+        auto.innerHTML = "";
+      }
       let dir = getItemDirectory().filter(e => !inList.has(e.key) && e.key !== q);
       if (q) {
         const starts = dir.filter(e => e.key.startsWith(q));
@@ -6441,6 +6532,7 @@
               <input type="text" id="addShopItemInput" placeholder="Додати товар у список..." autocomplete="off" oninput="renderItemSuggestions()" onfocus="renderItemSuggestions()" onkeydown="if(event.key==='Enter') addItemToActiveList()" />
               <button class="btn btn-primary add-square" onclick="addItemToActiveList()" aria-label="Додати товар"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
             </div>
+            <div class="item-auto" id="itemAutoBox"></div>
             <div class="input-row qty-row">
               <div class="qty-field">
                 <button type="button" class="qty-step" onpointerdown="event.preventDefault()" onclick="stepQty(-1)" aria-label="Менше">−</button>
