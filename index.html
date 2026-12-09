@@ -138,7 +138,7 @@
     /* Галерея скріншотів */
     .lightbox {
       position: fixed; inset: 0; z-index: 100; display: none; flex-direction: column;
-      background: rgba(4, 4, 6, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      background: #060608;
     }
     .lightbox.open { display: flex; }
     .lb-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; color: var(--muted); font-size: 15px; }
@@ -150,15 +150,17 @@
     .lb-track {
       flex: 1; min-height: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
       scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      will-change: scroll-position; contain: strict; transform: translateZ(0);
     }
     .lb-track::-webkit-scrollbar { display: none; }
     .lb-slide {
       flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column;
       align-items: center; justify-content: center; padding: 6px 16px 18px; gap: 12px; min-height: 0;
+      contain: layout paint;
     }
     .lb-slide img {
       max-width: 100%; max-height: calc(100% - 36px); width: auto; height: auto; min-height: 0;
-      border-radius: 22px; box-shadow: 0 30px 80px rgba(0,0,0,.7), 0 0 0 1px var(--border-strong);
+      border-radius: 22px; border: 1px solid var(--border-strong);
     }
     .lb-slide span { color: var(--text); font-weight: 600; font-size: 16px; }
     .lb-nav {
@@ -401,7 +403,7 @@
     SHOTS.forEach((s, i) => {
       const slide = document.createElement("div");
       slide.className = "lb-slide";
-      slide.innerHTML = `<img loading="lazy" alt="${s.title}" src="${s.src}" /><span>${s.title}</span>`;
+      slide.innerHTML = `<img decoding="async" alt="${s.title}" src="${s.src}" width="780" height="1688" /><span>${s.title}</span>`;
       track.appendChild(slide);
       const dot = document.createElement("button");
       dot.type = "button";
@@ -423,10 +425,29 @@
     }
     function goShot(i, smooth) {
       i = Math.max(0, Math.min(SHOTS.length - 1, i));
+      if (smooth) {
+        // Під час програмного гортання вимикаємо snap, щоб він не «смикав» анімацію
+        track.style.scrollSnapType = "none";
+        clearTimeout(goShot.t);
+        goShot.t = setTimeout(() => { track.style.scrollSnapType = ""; }, 600);
+      }
       track.scrollTo({ left: i * track.clientWidth, behavior: smooth ? "smooth" : "auto" });
       markShot(i);
     }
+    // Заздалегідь декодуємо всі скріншоти, щоб гортання не гальмувало
+    let shotsDecoded = null;
+    function preloadShots() {
+      if (!shotsDecoded) {
+        shotsDecoded = Promise.all([...track.querySelectorAll("img")].map(img => img.decode ? img.decode().catch(() => {}) : null));
+      }
+      return shotsDecoded;
+    }
+    document.querySelector(".shots-btn").addEventListener("pointerenter", preloadShots, { once: true });
+    if ("requestIdleCallback" in window) requestIdleCallback(() => preloadShots());
+    else setTimeout(preloadShots, 2500);
+
     function openShots(i) {
+      preloadShots();
       lb.classList.add("open");
       document.body.style.overflow = "hidden";
       requestAnimationFrame(() => goShot(i, false));
