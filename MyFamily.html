@@ -2346,7 +2346,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "2.2";
+    const APP_VERSION = "2.2.1";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -3790,6 +3790,21 @@
       }
     });
 
+    // ===== Довідник назв кімнат для адміна =====
+    // MyFamilyApp/roomNames/{КОД} = "Назва сім'ї". У консолі Firebase це видно одним рядком:
+    // КОД: "Назва". Користувачі цей вузол не читають; ключі кімнат і входи не змінюються.
+    let lastRoomNameLabel = null;
+    function updateRoomNameIndex(roomCode, title) {
+      if (!db || !authUid || !roomCode) return;
+      const label = String(title || "Моя сім'я").trim().slice(0, 80) || "Моя сім'я";
+      const marker = roomCode + "|" + label;
+      if (marker === lastRoomNameLabel) return;
+      lastRoomNameLabel = marker;
+      db.ref(`MyFamilyApp/roomNames/${roomCode}`).set(label).catch((e) => {
+        console.warn("roomNames write failed:", e && e.message);
+      });
+    }
+
     async function ensureRoomAuth(roomCode, memberId) {
       await authReady;
       if (!authUid || !db || !roomCode) return;
@@ -4374,6 +4389,7 @@
         };
         // Знімок сирого стану сервера — база для злиття змін (див. syncRoom)
         lastServerBase = sanitizeForFirebase(val);
+        updateRoomNameIndex(session.roomCode, roomData.title);
 
         // Keep Telegram ID attached to current member whenever opened inside Telegram
         const liveTgId = getCurrentTelegramId();
