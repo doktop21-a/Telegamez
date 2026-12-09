@@ -1569,6 +1569,19 @@
     .qty-row .qty-step { width: 40px; }
     .unit-select { width: 96px !important; flex-shrink: 0; font-weight: 700; text-align: center; text-align-last: center; color: var(--peach-text); }
 
+    .tx-clickable { cursor: pointer; }
+    .tx-clickable:active { background: var(--field); }
+    .tx-open-hint { font-size: 11px; font-weight: 700; color: var(--peach-strong); margin-top: 3px; }
+    .purchase-items { display: flex; flex-direction: column; max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border); border-radius: 16px; padding: 0 12px; background: var(--field); }
+    .purchase-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+    .purchase-row:last-child { border-bottom: none; }
+    .purchase-mark { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--green-strong); color: #fff; font-size: 12px; font-weight: 800; flex-shrink: 0; }
+    .purchase-row.not-bought .purchase-mark { background: transparent; color: var(--muted); border: 1.5px solid var(--border-strong); }
+    .purchase-row.not-bought strong { color: var(--muted); }
+    .purchase-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .purchase-name strong { font-size: 14px; overflow-wrap: anywhere; }
+    .purchase-name small { font-size: 11px; color: var(--muted); }
+
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
   </style>
@@ -2040,6 +2053,22 @@
         <span>Профіль</span>
       </button>
     </nav>
+
+    <!-- MODAL: PURCHASE (список із чека в бюджеті) -->
+    <div class="modal-backdrop" id="purchaseModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <div style="min-width:0;">
+            <span class="section-title" id="purchaseTitle">Покупки</span>
+            <div class="section-sub" id="purchaseSub"></div>
+          </div>
+          <button class="icon-btn" onclick="closeModal('purchaseModal')">✕</button>
+        </div>
+        <div class="purchase-items" id="purchaseItems"></div>
+        <button class="btn btn-green btn-full" id="purchaseReceiptBtn" onclick="openPurchaseReceipt()">🧾 Фото чека</button>
+        <button class="btn btn-primary btn-full" onclick="copyPurchaseList()">📋 Скопіювати список</button>
+      </div>
+    </div>
 
     <!-- MODAL: ITEM QUANTITY -->
     <div class="modal-backdrop" id="qtyModal">
@@ -4791,6 +4820,70 @@
 
     // Видаляти операцію може її автор або власник сім'ї.
     // Старі записи без byId звіряємо за іменем автора.
+    // Перегляд покупок із чека (Бюджет → Історія операцій)
+    let purchaseListId = null;
+    function openPurchaseModal(listId) {
+      const list = roomData && roomData.shoppingLists.find(l => l.id === listId);
+      if (!list) { showToast("Цей список уже видалено"); return; }
+      purchaseListId = listId;
+      const items = Array.isArray(list.items) ? list.items : [];
+      document.getElementById("purchaseTitle").textContent = list.name;
+      const parts = [];
+      if (list.closedAt) parts.push(list.closedAt);
+      if (list.closedBy) parts.push(`закрив(ла): ${displayName(list.closedBy, list.closedById)}`);
+      if (Number(list.totalAmount) > 0) parts.push(`${Number(list.totalAmount).toLocaleString("uk-UA")} грн`);
+      parts.push(`${items.length} ${items.length === 1 ? "товар" : (items.length >= 2 && items.length <= 4 ? "товари" : "товарів")}`);
+      document.getElementById("purchaseSub").textContent = parts.join(" · ");
+      document.getElementById("purchaseItems").innerHTML = items.length
+        ? items.map(it => `
+          <div class="purchase-row ${it.done ? "" : "not-bought"}">
+            <span class="purchase-mark">${it.done ? "✓" : "–"}</span>
+            <div class="purchase-name">
+              <strong>${escapeHtml(it.name)}${qtyBadge(it)}</strong>
+              <small>${it.done ? `купив(ла): ${escapeHtml(displayName(it.doneBy || "", it.doneById))}` : "не куплено"}</small>
+            </div>
+            ${it.photoId ? `<button type="button" class="item-photo-btn has-photo" title="Фото товару" onclick="openItemPhoto(${Number(list.id)}, ${Number(it.id)})">🖼️</button>` : ""}
+          </div>`).join("")
+        : `<div class="city-hint">У списку не було товарів</div>`;
+      const rb = document.getElementById("purchaseReceiptBtn");
+      rb.style.display = hasUsableReceipt(list) ? "" : "none";
+      document.getElementById("purchaseModal").classList.add("open");
+    }
+    function openPurchaseReceipt() {
+      if (purchaseListId != null) openReceiptViewer(purchaseListId);
+    }
+    async function copyPurchaseList() {
+      const src = roomData && roomData.shoppingLists.find(l => l.id === purchaseListId);
+      if (!src) return;
+      const base = Date.now();
+      const items = (Array.isArray(src.items) ? src.items : []).map((it, i) => {
+        const n = { id: base + 1 + i, name: it.name, by: session.userName, byId: session.userId, done: false, doneBy: null };
+        if (it.qty) n.qty = it.qty;
+        if (it.photoId) n.photoId = it.photoId;
+        return n;
+      });
+      const newList = {
+        id: base,
+        name: src.name,
+        createdBy: session.userName,
+        closed: false,
+        items,
+        hasReceipt: false,
+        receiptCreatedAt: null,
+        receiptExpired: false,
+        totalAmount: 0
+      };
+      roomData.shoppingLists.unshift(newList);
+      selectedListId = newList.id;
+      pushFeed("📝", "#FADFD2", `створив(ла) список покупок «${src.name}» за минулим чеком (${items.length} поз.)`);
+      closeModal("purchaseModal");
+      switchTab("shopping");
+      renderShopping();
+      await syncRoom();
+      showToast(`Список «${src.name}» створено з ${items.length} товарів`);
+      notifyPartnersInTelegram(`🛒 ${session.userName} створив(ла) список покупок «${src.name}» за минулим чеком`);
+    }
+
     function canDeleteTransaction(t) {
       if (!t || !session) return false;
       if (isRoomOwner()) return true;
@@ -5591,17 +5684,18 @@
 
       document.getElementById("txList").innerHTML = roomData.transactions.length
         ? roomData.transactions.map(t => `
-          <div class="tx-item history-row">
+          <div class="tx-item history-row ${t.listId ? "tx-clickable" : ""}" ${t.listId ? `onclick="openPurchaseModal(${Number(t.listId)})"` : ""}>
             <span class="history-icon ${t.type === "income" ? "inc" : ""}">${t.type === "income" ? "↗" : (t.listId ? "🧾" : "↘")}</span>
             <div class="tx-main">
               <div style="font-weight:750; font-size:14px;">${escapeHtml(t.title)}</div>
               <div style="font-size:11px; color:var(--muted);">${escapeHtml(t.date)} • ${escapeHtml(t.category)} • ${escapeHtml(displayName(t.by, t.byId))}</div>
+              ${t.listId ? `<div class="tx-open-hint">🛒 Переглянути покупки ›</div>` : ""}
             </div>
             <div class="tx-right">
               <div style="font-weight:800; font-size:14px; white-space:nowrap; color:${t.type === "income" ? "var(--green-strong)" : "var(--peach-strong)"};">
                 ${t.type === "income" ? "+" : "-"}${Number(t.amount).toLocaleString("uk-UA")} грн
               </div>
-              ${canDeleteTransaction(t) ? `<button class="tx-del-btn" title="Видалити" aria-label="Видалити запис" onclick="deleteTransaction('${escapeHtml(String(t.id))}')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7"/><path d="M10 11v6m4-6v6"/></svg></button>` : ""}
+              ${canDeleteTransaction(t) ? `<button class="tx-del-btn" title="Видалити" aria-label="Видалити запис" onclick="event.stopPropagation(); deleteTransaction('${escapeHtml(String(t.id))}')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7"/><path d="M10 11v6m4-6v6"/></svg></button>` : ""}
             </div>
           </div>
         `).join("")
