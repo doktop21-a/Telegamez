@@ -1562,6 +1562,13 @@
     button.checkbox::after { content: ""; position: absolute; inset: -10px; }
     button.checkbox:active { transform: scale(0.9); }
 
+    .qty-row { align-items: center; margin-top: -4px; }
+    .qty-row .qty-field { flex: 1; }
+    .qty-row .qty-field input { flex: 1; width: auto; min-width: 0; }
+    .qty-field-big input { min-width: 0; }
+    .qty-row .qty-step { width: 40px; }
+    .unit-select { width: 96px !important; flex-shrink: 0; font-weight: 700; text-align: center; text-align-last: center; color: var(--peach-text); }
+
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
   </style>
@@ -2052,6 +2059,9 @@
           <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('г')">г</button>
           <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('л')">л</button>
           <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('уп')">уп</button>
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('мл')">мл</button>
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('пач')">пач</button>
+          <button type="button" class="sug-chip" onpointerdown="event.preventDefault()" onclick="setQtyModalUnit('пляш')">пляш</button>
         </div>
         <div class="input-row">
           <button class="btn btn-soft btn-full" id="qtyModalClear" onclick="saveQtyModal(true)">Прибрати</button>
@@ -4379,7 +4389,11 @@
       const itemName = input.value.trim();
       if (!itemName || !roomData) return;
       const qtyInput = document.getElementById("addShopItemQty");
-      const qty = normalizeQty(qtyInput ? qtyInput.value : "");
+      const unitSel = document.getElementById("addShopItemUnit");
+      const unit = unitSel ? unitSel.value : "";
+      let qtyRaw = normalizeQty(qtyInput ? qtyInput.value : "");
+      if (unit && /^\d*([.,]\d+)?$/.test(qtyRaw)) qtyRaw = `${qtyRaw || "1"} ${unit}`;
+      const qty = normalizeQty(qtyRaw);
 
       const list = roomData.shoppingLists.find(l => l.id === selectedListId && !l.closed);
       if (!list) return;
@@ -4400,6 +4414,7 @@
       list.items.unshift(newItem);
       input.value = "";
       if (qtyInput) qtyInput.value = "";
+      if (unitSel) unitSel.value = "";
       renderItemSuggestions();
       await syncRoom();
     }
@@ -5357,6 +5372,8 @@
       const prevQtyInput = document.getElementById("addShopItemQty");
       const prevQtyText = prevQtyInput ? prevQtyInput.value : "";
       const prevQtyFocused = !!prevQtyInput && document.activeElement === prevQtyInput;
+      const prevUnitSel = document.getElementById("addShopItemUnit");
+      const prevUnit = prevUnitSel ? prevUnitSel.value : "";
 
       if (!activeList) {
         container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Створіть список покупок вище, щоб додавати товари</div>`;
@@ -5384,12 +5401,25 @@
 
             <div class="input-row">
               <input type="text" id="addShopItemInput" placeholder="Додати товар у список..." autocomplete="off" oninput="renderItemSuggestions()" onfocus="renderItemSuggestions()" onkeydown="if(event.key==='Enter') addItemToActiveList()" />
+              <button class="btn btn-primary add-square" onclick="addItemToActiveList()" aria-label="Додати товар"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            </div>
+            <div class="input-row qty-row">
               <div class="qty-field">
                 <button type="button" class="qty-step" onpointerdown="event.preventDefault()" onclick="stepQty(-1)" aria-label="Менше">−</button>
-                <input type="text" id="addShopItemQty" placeholder="К-сть" maxlength="12" autocomplete="off" inputmode="text" onkeydown="if(event.key==='Enter') addItemToActiveList()" />
+                <input type="text" id="addShopItemQty" placeholder="К-сть" maxlength="12" autocomplete="off" inputmode="decimal" onkeydown="if(event.key==='Enter') addItemToActiveList()" />
                 <button type="button" class="qty-step" onpointerdown="event.preventDefault()" onclick="stepQty(1)" aria-label="Більше">+</button>
               </div>
-              <button class="btn btn-primary add-square" onclick="addItemToActiveList()" aria-label="Додати товар"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+              <select id="addShopItemUnit" class="unit-select" aria-label="Одиниця">
+                <option value="">од.</option>
+                <option value="шт">шт</option>
+                <option value="уп">уп</option>
+                <option value="кг">кг</option>
+                <option value="г">г</option>
+                <option value="л">л</option>
+                <option value="мл">мл</option>
+                <option value="пач">пач</option>
+                <option value="пляш">пляш</option>
+              </select>
             </div>
             <div class="item-suggest" id="itemSuggestBox"></div>
 
@@ -5441,6 +5471,8 @@
         `;
       }
 
+      const newUnitSel = document.getElementById("addShopItemUnit");
+      if (newUnitSel && prevUnit) newUnitSel.value = prevUnit;
       const newQtyInput = document.getElementById("addShopItemQty");
       if (newQtyInput) {
         if (prevQtyText) newQtyInput.value = prevQtyText;
