@@ -1660,40 +1660,6 @@
             </button>
           </div>
           <div class="weather-card" id="weatherCard" onclick="onWeatherCardClick(event)"></div>
-          <div class="card">
-            <div class="section-header" style="margin-bottom:10px;">
-              <span class="section-title">Спільний простір</span>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="badge badge-green" id="membersCountBadge">1 учасник</span>
-                <button class="btn btn-soft" style="padding:5px 10px; font-size:11px;" onclick="openAdminModal()" id="adminOpenBtn">⚙️ Адмін</button>
-              </div>
-            </div>
-
-            <div class="members-row" id="membersRow"></div>
-
-            <div class="code-box">
-              <div class="code-left">
-                <span>🔒</span>
-                <span style="color:var(--muted); font-weight:600;">Код кімнати:</span>
-                <span class="code-val" id="roomCodeDisplay">••••••</span>
-              </div>
-              <div class="code-actions">
-                <button class="icon-btn" id="toggleCodeBtn" title="Показати або сховати код" onclick="toggleRoomCode()">
-                  <svg id="eyeIconSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-                    <circle cx="12" cy="12" r="3"/>
-                  </svg>
-                </button>
-                <button class="icon-btn" title="Скопіювати запрошення" onclick="copyInviteLink()">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
           <div class="hub-grid">
             <div class="hub-tile tile-blue tile-wide" id="hubEventsTile" onclick="switchTab('events')">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
@@ -1954,6 +1920,39 @@
             </div>
 
             <button class="btn btn-primary btn-full" onclick="saveProfileSettings()">Зберегти налаштування</button>
+          </div>
+          <div class="card" style="margin-top:12px;">
+            <div class="section-header" style="margin-bottom:10px;">
+              <span class="section-title">Спільний простір</span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="badge badge-green" id="membersCountBadge">1 учасник</span>
+                <button class="btn btn-soft" style="padding:5px 10px; font-size:11px;" onclick="openAdminModal()" id="adminOpenBtn">⚙️ Адмін</button>
+              </div>
+            </div>
+
+            <div class="members-row" id="membersRow"></div>
+
+            <div class="code-box">
+              <div class="code-left">
+                <span>🔒</span>
+                <span style="color:var(--muted); font-weight:600;">Код кімнати:</span>
+                <span class="code-val" id="roomCodeDisplay">••••••</span>
+              </div>
+              <div class="code-actions">
+                <button class="icon-btn" id="toggleCodeBtn" title="Показати або сховати код" onclick="toggleRoomCode()">
+                  <svg id="eyeIconSvg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                </button>
+                <button class="icon-btn" title="Скопіювати запрошення" onclick="copyInviteLink()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
           <div class="card city-setting" onclick="openCityModal()">
             <span class="setting-icon">📍</span>
