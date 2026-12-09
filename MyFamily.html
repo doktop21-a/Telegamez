@@ -1584,7 +1584,12 @@
     .purchase-name strong { font-size: 14px; overflow-wrap: anywhere; }
     .purchase-name small { font-size: 11px; color: var(--muted); }
 
-    .list-type-chip { height: 26px !important; width: auto !important; padding: 0 22px 0 9px !important; margin: 4px 0 3px; font-size: 12px !important; font-weight: 700; border-radius: 99px !important; background: var(--peach) !important; color: var(--peach-text); border: none !important; max-width: 100%; }
+    .list-type-chip { display: inline-flex; align-items: center; gap: 5px; margin: 5px 0 3px; padding: 4px 10px; font-size: 12px; font-weight: 700; border-radius: 99px; background: var(--peach); color: var(--peach-text); border: none; font-family: inherit; cursor: pointer; }
+    .ltc-edit { font-size: 11px; font-weight: 700; opacity: .75; border-left: 1px solid currentColor; padding-left: 6px; margin-left: 2px; }
+    .type-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .type-opt { display: flex; align-items: center; gap: 8px; padding: 12px; border-radius: 14px; border: 1px solid var(--border); background: var(--field); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-align: left; }
+    .type-opt span { font-size: 20px; }
+    .type-opt.active { background: var(--peach); border-color: var(--peach-strong); color: var(--peach-text); }
 
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
@@ -2092,6 +2097,20 @@
         <div class="purchase-items" id="purchaseItems"></div>
         <button class="btn btn-green btn-full" id="purchaseReceiptBtn" onclick="openPurchaseReceipt()">🧾 Фото чека</button>
         <button class="btn btn-primary btn-full" onclick="copyPurchaseList()">📋 Скопіювати список</button>
+      </div>
+    </div>
+
+    <!-- MODAL: LIST TYPE -->
+    <div class="modal-backdrop" id="listTypeModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <div style="min-width:0;">
+            <span class="section-title">Тип списку</span>
+            <div class="section-sub" id="listTypeModalSub"></div>
+          </div>
+          <button class="icon-btn" onclick="closeModal('listTypeModal')">✕</button>
+        </div>
+        <div class="type-grid" id="listTypeGrid"></div>
       </div>
     </div>
 
@@ -4106,11 +4125,35 @@
       return t && LIST_TYPES[t] ? t : "Продукти";
     }
     function listTypeEmoji(list) { return LIST_TYPES[listType(list)]; }
+    let listTypeTargetId = null;
+    function openListTypeModal(listId) {
+      const list = roomData && roomData.shoppingLists.find(l => l.id === listId);
+      if (!list) return;
+      listTypeTargetId = listId;
+      const cur = listType(list);
+      document.getElementById("listTypeModalSub").textContent = list.closed
+        ? `«${list.name}» · витрата в бюджеті теж отримає нову категорію`
+        : `«${list.name}»`;
+      document.getElementById("listTypeGrid").innerHTML = Object.keys(LIST_TYPES).map(t => `
+        <button type="button" class="type-opt ${t === cur ? "active" : ""}" onclick="pickListType('${t}')">
+          <span>${LIST_TYPES[t]}</span>${t}
+        </button>`).join("");
+      document.getElementById("listTypeModal").classList.add("open");
+    }
+    async function pickListType(type) {
+      closeModal("listTypeModal");
+      if (listTypeTargetId != null) await changeListType(listTypeTargetId, type);
+    }
     async function changeListType(listId, type) {
       const list = roomData && roomData.shoppingLists.find(l => l.id === listId);
       if (!list || !LIST_TYPES[type]) return;
+      if (list.closed && !canEditClosedList(list)) { showToast("Тип закритого списку може змінити той, хто його закрив, або власник"); return; }
       list.type = type;
+      // категорія пов'язаної витрати в бюджеті теж змінюється
+      const txIdx = list.closed ? findListExpenseIndex(list) : -1;
+      if (txIdx !== -1) roomData.transactions[txIdx].category = type;
       renderShopping();
+      renderBudget();
       await syncRoom();
       showToast(`Тип списку: ${LIST_TYPES[type]} ${type}`);
     }
@@ -5528,9 +5571,7 @@
                 <span class="list-dot"></span>
                 <div>
                 <div class="section-title">${escapeHtml(activeList.name)}</div>
-                <select class="list-type-chip" aria-label="Тип списку" onchange="changeListType(${activeList.id}, this.value)">
-                  ${Object.keys(LIST_TYPES).map(t => `<option value="${t}" ${t === listType(activeList) ? "selected" : ""}>${LIST_TYPES[t]} ${t}</option>`).join("")}
-                </select>
+                <button type="button" class="list-type-chip" onclick="openListTypeModal(${activeList.id})">${listTypeEmoji(activeList)} ${listType(activeList)} <span class="ltc-edit">✎ змінити</span></button>
                 <div class="section-sub">${todo.length ? `${todo.length} ${todo.length === 1 ? "товар" : (todo.length <= 4 ? "товари" : "товарів")} залишилось` : "Усе куплено"} · ${escapeHtml(activeList.createdBy || "")}</div>
                 </div>
               </div>
@@ -5657,6 +5698,7 @@
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
                   ${hasPhoto ? `<button class="icon-btn receipt-btn" title="Відкрити фото чека" onclick="openReceiptViewer(${l.id})">🧾</button>` : ""}
+                  ${canEditClosedList(l) ? `<button class="icon-btn" title="Змінити тип списку" onclick="openListTypeModal(${l.id})">${listTypeEmoji(l)}</button>` : ""}
                   ${canEditClosedList(l) ? `<button class="icon-btn" title="Редагувати чек" onclick="openEditReceiptModal(${l.id})">✏️</button>` : ""}
                   <button class="icon-btn danger" title="Видалити з архіву" onclick="deleteShoppingList(${l.id})">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
