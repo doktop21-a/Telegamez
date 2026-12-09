@@ -1356,16 +1356,6 @@
     /* Головна */
     .hello p { color: var(--muted); font-size: 12px; margin-bottom: 3px; font-weight: 500; }
     .hello h1 { font-size: 24px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.15; }
-    .active-list { width: 100%; border: none; font-family: inherit; background: linear-gradient(135deg, var(--peach-strong), #E89472); color: #fff; border-radius: 20px; padding: 16px; display: flex; align-items: center; gap: 12px; text-align: left; box-shadow: 0 10px 24px rgba(217, 119, 87, 0.25); cursor: pointer; }
-    .active-list:active { transform: scale(0.99); }
-    .active-list__icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px; background: rgba(255,255,255,0.18); flex-shrink: 0; }
-    .active-list__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-    .active-list__text small { font-size: 11px; opacity: .8; }
-    .active-list__text strong { font-size: 16px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .active-list__text span { font-size: 12px; opacity: .88; margin-top: 2px; }
-    .ring { --pct: 0; width: 48px; height: 48px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center; background: conic-gradient(#fff calc(var(--pct) * 1%), rgba(255,255,255,0.3) 0); position: relative; }
-    .ring::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: #E18766; }
-    .ring span { position: relative; font-size: 11px; font-weight: 800; }
     .hub-tile { border-radius: 18px; border-color: var(--border); box-shadow: var(--shadow); }
     .tile-title { font-size: 13px; font-weight: 700; }
     .tile-big { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
@@ -1502,6 +1492,43 @@
     .modal-card .section-title { font-size: 19px; }
     @keyframes sheetUp { from { transform: translateY(30%); opacity: .6; } }
 
+
+    /* Погода */
+    .hello { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+    .weather-mini { border: none; background: transparent; font-family: inherit; color: var(--text); display: flex; flex-direction: column; align-items: flex-end; cursor: pointer; padding: 0; flex-shrink: 0; max-width: 45%; }
+    .weather-mini span { font-size: 19px; font-weight: 800; white-space: nowrap; }
+    .weather-mini small { font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .weather-card { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 14px; box-shadow: var(--shadow); cursor: pointer; }
+    .weather-empty { display: flex; align-items: center; gap: 12px; }
+    .weather-empty > span { width: 42px; height: 42px; border-radius: 14px; background: var(--peach); display: grid; place-items: center; font-size: 22px; flex-shrink: 0; }
+    .weather-empty div { flex: 1; min-width: 0; }
+    .weather-empty strong { font-size: 14px; }
+    .weather-empty p { font-size: 12px; color: var(--muted); line-height: 1.35; margin-top: 2px; }
+    .weather-empty b { font-size: 12px; color: var(--peach-strong); }
+    .weather-now { display: flex; align-items: center; gap: 12px; }
+    .weather-big { width: 54px; height: 54px; border-radius: 17px; background: var(--tile-yellow); display: grid; place-items: center; font-size: 30px; flex-shrink: 0; }
+    .weather-main { display: flex; flex-direction: column; min-width: 0; }
+    .weather-main strong { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+    .weather-main span { font-size: 12px; color: var(--text-soft); }
+    .weather-main small { font-size: 11px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .weather-days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+    .weather-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 12px; background: var(--field); }
+    .weather-day small { font-size: 10px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+    .weather-day span { font-size: 19px; }
+    .weather-day b { font-size: 13px; }
+    .weather-day i { font-size: 11px; color: var(--muted); font-style: normal; }
+    .weather-day em { font-size: 9px; color: var(--blue-text); font-style: normal; }
+    .city-results { display: flex; flex-direction: column; gap: 6px; }
+    .city-results:empty { display: none; }
+    .city-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: 13px; border: 1px solid var(--border); background: var(--field); color: var(--text); font-family: inherit; cursor: pointer; }
+    .city-row div { display: flex; flex-direction: column; min-width: 0; }
+    .city-row strong { font-size: 14px; }
+    .city-row small { font-size: 11px; color: var(--muted); }
+    .city-hint { font-size: 12px; color: var(--muted); text-align: center; padding: 8px; }
+    .city-setting { display: flex; align-items: center; gap: 12px; padding: 14px; margin-top: 12px; cursor: pointer; }
+    .setting-icon { width: 34px; height: 34px; border-radius: 11px; background: var(--peach); display: grid; place-items: center; flex-shrink: 0; }
+    .city-change { font-size: 12px; font-weight: 700; color: var(--peach-strong); }
+
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
   </style>
@@ -1603,20 +1630,16 @@
         <!-- 1. HUB & FEED -->
         <section class="screen active" id="screen-hub">
           <div class="hello">
-            <div>
+            <div style="min-width:0;">
               <p id="hubDateLabel"></p>
               <h1 id="hubGreeting">Вітаємо!</h1>
             </div>
+            <button class="weather-mini" id="weatherMini" onclick="openCityModal()" title="Погода та місто">
+              <span id="weatherMiniTemp">📍</span>
+              <small id="weatherMiniCity">Місто</small>
+            </button>
           </div>
-          <button class="active-list" id="hubActiveList" onclick="switchTab('shopping')">
-            <div class="active-list__icon"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.2 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.6L20 7H6"/><circle cx="10" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg></div>
-            <div class="active-list__text">
-              <small id="hubActiveListLabel">Активний список</small>
-              <strong id="hubActiveListName">Створіть перший список</strong>
-              <span id="hubActiveListSub">Додайте товари разом із родиною</span>
-            </div>
-            <div class="ring" id="hubActiveListRing"><span id="hubActiveListPct">0%</span></div>
-          </button>
+          <div class="weather-card" id="weatherCard" onclick="openCityModal()"></div>
           <div class="card">
             <div class="section-header" style="margin-bottom:10px;">
               <span class="section-title">Спільний простір</span>
@@ -1912,6 +1935,14 @@
 
             <button class="btn btn-primary btn-full" onclick="saveProfileSettings()">Зберегти налаштування</button>
           </div>
+          <div class="card city-setting" onclick="openCityModal()">
+            <span class="setting-icon">📍</span>
+            <div style="flex:1; min-width:0;">
+              <div style="font-weight:750; font-size:14px;">Місто для прогнозу погоди</div>
+              <div class="section-sub" id="profileCityLabel">Не обрано</div>
+            </div>
+            <span class="city-change">Змінити</span>
+          </div>
           <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px; margin-top:12px;">
             <div style="font-weight:750; font-size:14px;">🎨 Оформлення</div>
             <div class="theme-switch">
@@ -1970,6 +2001,22 @@
         <span>Профіль</span>
       </button>
     </nav>
+
+    <!-- MODAL: CITY / WEATHER -->
+    <div class="modal-backdrop" id="cityModal">
+      <div class="modal-card">
+        <div class="section-header">
+          <span class="section-title">Ваше місто</span>
+          <button class="icon-btn" onclick="closeModal('cityModal')">✕</button>
+        </div>
+        <div class="section-sub" id="cityCurrentLabel">Місто ще не обрано</div>
+        <input type="text" id="citySearchInput" placeholder="Почніть вводити назву міста…" autocomplete="off" oninput="onCitySearchInput()" />
+        <button class="btn btn-soft btn-full" onclick="detectCityByLocation()">📍 Визначити за геолокацією</button>
+        <div class="city-results" id="cityResults"></div>
+        <button class="btn btn-danger btn-full" id="cityClearBtn" onclick="clearCity()">Прибрати місто</button>
+        <div class="section-sub" style="font-size:11px; text-align:center;">Прогноз: Open-Meteo. Місто зберігається лише на вашому пристрої та в Telegram.</div>
+      </div>
+    </div>
 
     <!-- MODAL: FAMILY ADMIN -->
   <div class="modal-backdrop" id="adminModal">
@@ -3735,9 +3782,14 @@
       });
       if (tab === "profile") {
         renderProfileTab();
+        renderCityProfile();
       }
       if (tab === "events") {
         renderEvents();
+      }
+      if (tab === "hub") {
+        const c = getCity();
+        if (c && weatherData && !weatherData.error) loadWeather(false);
       }
       window.scrollTo(0, 0);
     }
@@ -4749,29 +4801,250 @@
       const hi = h < 5 ? "Доброї ночі" : h < 12 ? "Доброго ранку" : h < 18 ? "Добрий день" : "Добрий вечір";
       const g = document.getElementById("hubGreeting");
       if (g && session) g.textContent = `${hi}, ${session.userName || ""}`.replace(/,\s*$/, "");
-      const openLists = (roomData.shoppingLists || []).filter(l => !l.closed);
-      const list = openLists.find(l => l.id === selectedListId) || openLists[0];
-      const nameEl = document.getElementById("hubActiveListName");
-      const subEl = document.getElementById("hubActiveListSub");
-      const pctEl = document.getElementById("hubActiveListPct");
-      const ring = document.getElementById("hubActiveListRing");
-      if (!nameEl) return;
-      if (!list) {
-        document.getElementById("hubActiveListLabel").textContent = "Покупки";
-        nameEl.textContent = "Створіть перший список";
-        subEl.textContent = "Додавайте товари разом із родиною";
-        pctEl.textContent = "+";
-        ring.style.setProperty("--pct", 0);
+      renderWeather();
+    }
+
+    // ===== Місто та прогноз погоди (Open-Meteo, без ключів) =====
+    const CITY_KEY = "mf_city";
+    const WEATHER_CACHE_KEY = "mf_weather_cache";
+    let weatherData = null;
+    let weatherLoading = false;
+    let citySearchTimer = null;
+    let citySearchSeq = 0;
+    let citySearchResults = [];
+
+    function getCity() {
+      try {
+        const c = JSON.parse(localStorage.getItem(CITY_KEY) || "null");
+        return c && typeof c.lat === "number" && typeof c.lon === "number" ? c : null;
+      } catch (_) { return null; }
+    }
+    function saveCity(city) {
+      try {
+        if (city) localStorage.setItem(CITY_KEY, JSON.stringify(city));
+        else localStorage.removeItem(CITY_KEY);
+        localStorage.removeItem(WEATHER_CACHE_KEY);
+      } catch (_) {}
+      // копія в хмару Telegram, щоб місто не губилося при зміні пристрою/домену
+      try {
+        if (tgCloudAvailable()) {
+          if (city) tg.CloudStorage.setItem(CITY_KEY, JSON.stringify(city), () => {});
+          else tg.CloudStorage.removeItem(CITY_KEY, () => {});
+        }
+      } catch (_) {}
+      weatherData = null;
+      renderWeather();
+      renderCityProfile();
+    }
+    function restoreCityFromTelegram() {
+      if (getCity()) return;
+      try {
+        if (!tgCloudAvailable()) return;
+        tg.CloudStorage.getItem(CITY_KEY, (err, val) => {
+          if (err || !val) return;
+          try {
+            const c = JSON.parse(val);
+            if (c && typeof c.lat === "number") {
+              localStorage.setItem(CITY_KEY, JSON.stringify(c));
+              renderWeather();
+              renderCityProfile();
+            }
+          } catch (_) {}
+        });
+      } catch (_) {}
+    }
+
+    const WEATHER_CODES = {
+      0: ["☀️", "Ясно"], 1: ["🌤️", "Переважно ясно"], 2: ["⛅", "Мінлива хмарність"], 3: ["☁️", "Хмарно"],
+      45: ["🌫️", "Туман"], 48: ["🌫️", "Паморозь"],
+      51: ["🌦️", "Мряка"], 53: ["🌦️", "Мряка"], 55: ["🌧️", "Сильна мряка"], 56: ["🌧️", "Крижана мряка"], 57: ["🌧️", "Крижана мряка"],
+      61: ["🌦️", "Невеликий дощ"], 63: ["🌧️", "Дощ"], 65: ["🌧️", "Злива"], 66: ["🌧️", "Крижаний дощ"], 67: ["🌧️", "Крижаний дощ"],
+      71: ["🌨️", "Невеликий сніг"], 73: ["🌨️", "Сніг"], 75: ["❄️", "Сильний сніг"], 77: ["🌨️", "Снігова крупа"],
+      80: ["🌦️", "Короткочасний дощ"], 81: ["🌧️", "Зливи"], 82: ["⛈️", "Сильні зливи"],
+      85: ["🌨️", "Снігопад"], 86: ["❄️", "Сильний снігопад"],
+      95: ["⛈️", "Гроза"], 96: ["⛈️", "Гроза з градом"], 99: ["⛈️", "Гроза з градом"]
+    };
+    function weatherInfo(code) { return WEATHER_CODES[code] || ["🌡️", "Погода"]; }
+    function fmtTemp(t) { const r = Math.round(Number(t)); return `${r > 0 ? "+" : ""}${r}°`; }
+
+    async function loadWeather(force) {
+      const city = getCity();
+      if (!city || weatherLoading) return;
+      const key = `${city.lat.toFixed(2)},${city.lon.toFixed(2)}`;
+      if (!force) {
+        try {
+          const cache = JSON.parse(localStorage.getItem(WEATHER_CACHE_KEY) || "null");
+          if (cache && cache.key === key && Date.now() - cache.at < 30 * 60 * 1000) {
+            weatherData = cache.data;
+            renderWeather();
+            return;
+          }
+        } catch (_) {}
+      }
+      weatherLoading = true;
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
+          `&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m` +
+          `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+          `&timezone=auto&forecast_days=5&wind_speed_unit=ms`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        weatherData = data;
+        try { localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ key, at: Date.now(), data })); } catch (_) {}
+      } catch (e) {
+        console.warn("weather:", e && e.message);
+        if (!weatherData) weatherData = { error: true };
+      } finally {
+        weatherLoading = false;
+        renderWeather();
+      }
+    }
+
+    function renderWeather() {
+      const card = document.getElementById("weatherCard");
+      const miniT = document.getElementById("weatherMiniTemp");
+      const miniC = document.getElementById("weatherMiniCity");
+      if (!card) return;
+      const city = getCity();
+      if (!city) {
+        miniT.textContent = "📍";
+        miniC.textContent = "Ваше місто";
+        card.innerHTML = `
+          <div class="weather-empty">
+            <span>🌤️</span>
+            <div><strong>Прогноз погоди</strong><p>Оберіть місто, де живете, і тут з'явиться погода на 5 днів</p></div>
+            <b>Обрати</b>
+          </div>`;
         return;
       }
-      const items = Array.isArray(list.items) ? list.items : [];
-      const done = items.filter(i => i.done).length;
-      const pct = items.length ? Math.round(done / items.length * 100) : 0;
-      document.getElementById("hubActiveListLabel").textContent = openLists.length > 1 ? `Активний список · ще ${openLists.length - 1}` : "Активний список";
-      nameEl.textContent = list.name;
-      subEl.textContent = items.length ? `${done} із ${items.length} вже куплено` : "Список поки порожній";
-      pctEl.textContent = `${pct}%`;
-      ring.style.setProperty("--pct", pct);
+      miniC.textContent = city.name;
+      if (!weatherData) {
+        miniT.textContent = "…";
+        card.innerHTML = `<div class="weather-empty"><span>⏳</span><div><strong>${escapeHtml(city.name)}</strong><p>Завантажуємо прогноз…</p></div></div>`;
+        loadWeather(false);
+        return;
+      }
+      if (weatherData.error || !weatherData.current) {
+        miniT.textContent = "—";
+        card.innerHTML = `<div class="weather-empty"><span>📡</span><div><strong>${escapeHtml(city.name)}</strong><p>Не вдалося отримати прогноз. Натисніть, щоб змінити місто або спробувати пізніше.</p></div></div>`;
+        return;
+      }
+      const cur = weatherData.current;
+      const [icon, desc] = weatherInfo(cur.weather_code);
+      miniT.textContent = `${icon} ${fmtTemp(cur.temperature_2m)}`;
+      const d = weatherData.daily || {};
+      const days = (d.time || []).map((t, i) => {
+        const date = new Date(t + "T12:00:00");
+        const label = i === 0 ? "Сьогодні" : i === 1 ? "Завтра" : date.toLocaleDateString("uk-UA", { weekday: "short" });
+        return { label, icon: weatherInfo(d.weather_code[i])[0], max: d.temperature_2m_max[i], min: d.temperature_2m_min[i], rain: d.precipitation_probability_max ? d.precipitation_probability_max[i] : null };
+      });
+      card.innerHTML = `
+        <div class="weather-now">
+          <div class="weather-big">${icon}</div>
+          <div class="weather-main">
+            <strong>${fmtTemp(cur.temperature_2m)}</strong>
+            <span>${desc} · відчувається як ${fmtTemp(cur.apparent_temperature)}</span>
+            <small>📍 ${escapeHtml(city.name)} · 💨 ${Math.round(cur.wind_speed_10m)} м/с · 💧 ${Math.round(cur.relative_humidity_2m)}%</small>
+          </div>
+        </div>
+        <div class="weather-days">
+          ${days.map(x => `
+            <div class="weather-day">
+              <small>${x.label}</small>
+              <span>${x.icon}</span>
+              <b>${fmtTemp(x.max)}</b>
+              <i>${fmtTemp(x.min)}</i>
+              ${x.rain != null && x.rain >= 30 ? `<em>💧${x.rain}%</em>` : ""}
+            </div>`).join("")}
+        </div>`;
+    }
+
+    function renderCityProfile() {
+      const el = document.getElementById("profileCityLabel");
+      if (!el) return;
+      const city = getCity();
+      el.textContent = city ? [city.name, city.region].filter(Boolean).join(", ") : "Не обрано";
+    }
+
+    function openCityModal() {
+      const input = document.getElementById("citySearchInput");
+      input.value = "";
+      citySearchResults = [];
+      document.getElementById("cityResults").innerHTML = "";
+      const city = getCity();
+      document.getElementById("cityCurrentLabel").textContent = city ? `Зараз: ${[city.name, city.region].filter(Boolean).join(", ")}` : "Місто ще не обрано";
+      document.getElementById("cityClearBtn").style.display = city ? "" : "none";
+      document.getElementById("cityModal").classList.add("open");
+      setTimeout(() => { try { input.focus(); } catch (_) {} }, 250);
+    }
+
+    function onCitySearchInput() {
+      clearTimeout(citySearchTimer);
+      const q = document.getElementById("citySearchInput").value.trim();
+      const box = document.getElementById("cityResults");
+      if (q.length < 2) { box.innerHTML = ""; return; }
+      box.innerHTML = `<div class="city-hint">Шукаємо…</div>`;
+      citySearchTimer = setTimeout(() => searchCity(q), 400);
+    }
+
+    async function searchCity(q) {
+      const seq = ++citySearchSeq;
+      const box = document.getElementById("cityResults");
+      try {
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=uk&format=json`);
+        const data = await res.json();
+        if (seq !== citySearchSeq) return;
+        citySearchResults = (data.results || []).map(r => ({
+          name: r.name, region: [r.admin1, r.country].filter(Boolean).join(", "),
+          lat: Number(r.latitude), lon: Number(r.longitude)
+        }));
+        box.innerHTML = citySearchResults.length
+          ? citySearchResults.map((c, i) => `
+            <button class="city-row" onclick="pickCity(${i})">
+              <span>📍</span>
+              <div><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.region)}</small></div>
+            </button>`).join("")
+          : `<div class="city-hint">Нічого не знайдено. Спробуйте іншу назву.</div>`;
+      } catch (e) {
+        if (seq !== citySearchSeq) return;
+        box.innerHTML = `<div class="city-hint">Немає з'єднання з сервісом погоди. Спробуйте пізніше.</div>`;
+      }
+    }
+
+    function pickCity(i) {
+      const c = citySearchResults[i];
+      if (!c) return;
+      saveCity(c);
+      closeModal("cityModal");
+      showToast(`Місто: ${c.name} 📍`);
+    }
+
+    function clearCity() {
+      saveCity(null);
+      closeModal("cityModal");
+      showToast("Місто прибрано");
+    }
+
+    function detectCityByLocation() {
+      if (!navigator.geolocation) { showToast("Геолокація недоступна на цьому пристрої"); return; }
+      const box = document.getElementById("cityResults");
+      box.innerHTML = `<div class="city-hint">Визначаємо місцезнаходження…</div>`;
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const lat = pos.coords.latitude, lon = pos.coords.longitude;
+        let name = "Моє місце";
+        try {
+          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=uk&lat=${lat}&lon=${lon}`);
+          const j = await r.json();
+          const a = j.address || {};
+          name = a.city || a.town || a.village || a.municipality || a.county || name;
+        } catch (_) {}
+        saveCity({ name, region: "", lat, lon });
+        closeModal("cityModal");
+        showToast(`Місто: ${name} 📍`);
+      }, () => {
+        box.innerHTML = `<div class="city-hint">Не вдалося визначити місце. Знайдіть місто через пошук.</div>`;
+      }, { timeout: 10000, maximumAge: 600000 });
     }
 
     function renderAll() {
@@ -5141,6 +5414,7 @@
 
     // Boot
     setTimeout(checkForNewVersion, 1500);
+    try { restoreCityFromTelegram(); } catch (_) {}
     try { initWebAds(); } catch (e) { console.warn("web ads:", e && e.message); }
     if (!handleLauncherMode()) {
       applyPwaSession();
