@@ -1133,6 +1133,11 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
+    /* Реклама Google AdSense (лише поза Telegram) */
+    .web-ad { margin-top: 12px; padding: 8px 10px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); overflow: hidden; }
+    .web-ad.hidden, .web-ad:has(ins[data-ad-status="unfilled"]) { display: none; }
+    .web-ad-label { font-size: 10px; color: var(--muted); letter-spacing: .3px; margin-bottom: 4px; }
+    .web-ad ins.adsbygoogle { display: block; width: 100%; max-height: 280px; overflow: hidden; }
   </style>
 </head>
 <body>
@@ -1302,6 +1307,7 @@
           </div>
 
           <div class="feed-list" id="feedList"></div>
+          <div class="web-ad hidden" id="webAdHub"></div>
         </section>
 
         <!-- 2. SHOPPING LISTS -->
@@ -1518,7 +1524,10 @@
               <button class="btn btn-primary btn-full" onclick="openAuthorModal('support')">💛 Підтримати автора</button>
               <button class="btn btn-soft btn-full" onclick="openAuthorModal('collab')">🤝 Співпраця</button>
             </div>
-            <button class="btn btn-green btn-full" id="watchAdBtn" onclick="watchAdToSupport()">📺 Глянь рекламу — допоможи проєкту</button>
+            <div class="section-sub" style="margin-top:2px;">📺 Глянь рекламу — допоможи проєкту:</div>
+            <button class="btn btn-green btn-full" id="watchAdBtn" onclick="watchAdToSupport()">📺 Глянь рекламу в Telegram</button>
+            <button class="btn btn-soft btn-full" id="watchWebAdBtn" onclick="watchWebAd()">🌐 Глянь рекламу в додатку</button>
+            <div class="web-ad hidden" id="webAdOnDemand" style="margin-top:4px;"></div>
           </div>
           <div class="section-sub" id="profileAppVersion" style="text-align:center; font-size:11px; margin-top:8px;"></div>
 
@@ -1660,7 +1669,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.4.3";
+    const APP_VERSION = "1.5";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -1940,6 +1949,92 @@
       }, 2500);
     }
 
+    // ===== Реклама Google AdSense: лише в браузері та встановленому додатку (не в Telegram) =====
+    const ADSENSE_CLIENT = "ca-pub-7166663191604994";
+    const ADSENSE_SLOT = ""; // ID рекламного блоку з AdSense (Оголошення → За рекламним блоком → Медійні оголошення)
+    let adsenseScriptPromise = null;
+    function isInsideTelegram() {
+      return !!(tg && tg.initData);
+    }
+    function loadAdsenseScript() {
+      if (adsenseScriptPromise) return adsenseScriptPromise;
+      adsenseScriptPromise = new Promise((resolve, reject) => {
+        const sc = document.createElement("script");
+        sc.async = true;
+        sc.crossOrigin = "anonymous";
+        sc.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`;
+        sc.onload = () => resolve();
+        sc.onerror = () => { adsenseScriptPromise = null; reject(new Error("adsense load failed")); };
+        document.head.appendChild(sc);
+      });
+      return adsenseScriptPromise;
+    }
+    function fillWebAd(box) {
+      if (!box || box.dataset.filled === "1") return;
+      if (!box.offsetWidth) return; // вкладка ще прихована — заповнимо, коли стане видимою
+      box.dataset.filled = "1";
+      box.innerHTML = `<div class="web-ad-label">Реклама</div><ins class="adsbygoogle" data-ad-client="${ADSENSE_CLIENT}" data-ad-slot="${ADSENSE_SLOT}" data-ad-format="horizontal" data-full-width-responsive="true"></ins>`;
+      loadAdsenseScript().then(() => {
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.warn("AdSense:", e && e.message); }
+      }).catch(() => { box.classList.add("hidden"); });
+    }
+    // Кнопка «Глянь рекламу в додатку»: показує рекламний блок прямо на сторінці
+    // (AdSense забороняє рекламу у спливаючих вікнах і не має «рекламу за винагороду» для сайтів).
+    function watchWebAd() {
+      if (isInsideTelegram()) {
+        showToast("Цей тип реклами не працює в Telegram. Тут натисніть «Глянь рекламу в Telegram» 📺");
+        return;
+      }
+      if (!ADSENSE_SLOT) {
+        showToast("Реклама в додатку скоро з'явиться. Дякуємо, що хочете допомогти! 💛");
+        return;
+      }
+      const box = document.getElementById("webAdOnDemand");
+      if (!box) return;
+      box.classList.remove("hidden");
+      if (box.dataset.filled !== "1") {
+        box.dataset.filled = "1";
+        box.innerHTML = `<div class="web-ad-label">Реклама · дякуємо за підтримку 💛</div><ins class="adsbygoogle" data-ad-client="${ADSENSE_CLIENT}" data-ad-slot="${ADSENSE_SLOT}" data-ad-format="rectangle" data-full-width-responsive="true"></ins>`;
+        loadAdsenseScript().then(() => {
+          try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.warn("AdSense:", e && e.message); }
+        }).catch(() => {
+          box.classList.add("hidden");
+          box.dataset.filled = "";
+          showToast("Реклама поки недоступна. Дякуємо, що хочете допомогти! 💛");
+        });
+      }
+      setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+      setTimeout(() => {
+        const ins = box.querySelector("ins.adsbygoogle");
+        if (ins && ins.getAttribute("data-ad-status") === "unfilled") {
+          showToast("Зараз реклами немає. Спробуйте пізніше — дякуємо! 💛");
+        }
+      }, 4000);
+    }
+
+    function initWebAds() {
+      const ids = ["webAdHub"];
+      if (isInsideTelegram()) {
+        return; // у Telegram — лише AdsGram
+      }
+      if (!ADSENSE_SLOT) return;
+      const boxes = ids.map(id => document.getElementById(id)).filter(Boolean);
+      boxes.forEach(b => b.classList.remove("hidden"));
+      if (!("IntersectionObserver" in window)) {
+        boxes.forEach(fillWebAd);
+        return;
+      }
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            fillWebAd(en.target);
+            if (en.target.dataset.filled === "1") io.unobserve(en.target);
+          }
+        });
+      }, { rootMargin: "200px" });
+      boxes.forEach(b => io.observe(b));
+    }
+
     // ===== Реклама AdsGram: «Глянь рекламу — допоможи проєкту» =====
     let adsgramSdkPromise = null;
     let adsgramController = null;
@@ -1993,8 +2088,8 @@
 
     async function watchAdToSupport() {
       if (adShowing) return;
-      if (!tg || !tg.initData) {
-        showToast("Реклама показується лише в «Моя сім'я» всередині Telegram. Дякуємо, що ви з нами! 💛");
+      if (!isInsideTelegram()) {
+        showToast("Цей тип реклами працює лише в Telegram. Тут натисніть «Глянь рекламу в додатку» 🌐");
         return;
       }
       if (!ADSGRAM_BLOCK_ID) {
@@ -2025,7 +2120,7 @@
         }
       } finally {
         adShowing = false;
-        if (btn) { btn.disabled = false; btn.textContent = "📺 Глянь рекламу — допоможи проєкту"; }
+        if (btn) { btn.disabled = false; btn.textContent = "📺 Глянь рекламу в Telegram"; }
       }
     }
 
@@ -4255,6 +4350,7 @@
 
     // Boot
     setTimeout(checkForNewVersion, 1500);
+    try { initWebAds(); } catch (e) { console.warn("web ads:", e && e.message); }
     if (!handleLauncherMode()) {
       applyPwaSession();
       detectInviteRoom();
