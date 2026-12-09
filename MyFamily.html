@@ -17,6 +17,15 @@
         }
         document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
       } catch (e) {}
+      // Мова: якщо обрано не українську — ховаємо сторінку до перекладу, щоб не блимало
+      try {
+        var lang = localStorage.getItem("mf_lang");
+        if (lang === "en" || lang === "pl") {
+          document.documentElement.setAttribute("lang", lang);
+          document.documentElement.classList.add("i18n-pending");
+          setTimeout(function () { document.documentElement.classList.remove("i18n-pending"); }, 3000);
+        }
+      } catch (e) {}
     })();
   </script>
   <script>
@@ -1593,6 +1602,29 @@
 
     /* Сповіщення */
     .toast { border-radius: 14px; font-weight: 700; padding: 11px 16px; }
+
+    /* Вибір мови */
+    html.i18n-pending body { visibility: hidden; }
+    .lang-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
+    .lang-btn { width: 36px; height: 36px; border: none; background: transparent; padding: 0; display: grid; place-items: center; cursor: pointer; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+    .lang-btn:active { transform: scale(0.94); }
+    .lang-flag { width: 24px; height: 24px; border-radius: 50%; overflow: hidden; display: block; flex-shrink: 0; box-shadow: 0 0 0 1.5px var(--border), 0 1px 3px rgba(0,0,0,0.12); background: #fff; }
+    .lang-flag svg { width: 100%; height: 100%; display: block; }
+    .lang-menu { position: absolute; top: calc(100% + 6px); right: -4px; min-width: 176px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.16); padding: 6px; display: none; flex-direction: column; gap: 2px; z-index: 1200; }
+    .lang-menu.open { display: flex; animation: langPop .14s ease-out; }
+    @keyframes langPop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+    .lang-opt { display: flex; align-items: center; gap: 10px; width: 100%; border: none; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 10px; border-radius: 11px; cursor: pointer; text-align: left; }
+    .lang-opt:active { background: var(--field); }
+    .lang-opt .lang-name { flex: 1; }
+    .lang-opt .lang-check { color: var(--peach-strong); font-weight: 800; visibility: hidden; }
+    .lang-opt.active { background: var(--field); }
+    .lang-opt.active .lang-check { visibility: visible; }
+    .onb-lang { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 14px; z-index: 5; }
+    .lang-hint { position: fixed; z-index: 1300; max-width: 230px; background: var(--peach-strong); color: #fff; border-radius: 16px; padding: 10px 30px 10px 13px; font-size: 13px; font-weight: 700; line-height: 1.3; box-shadow: 0 10px 28px rgba(0,0,0,0.22); opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity .2s ease, transform .2s ease; }
+    .lang-hint.show { opacity: 1; transform: none; pointer-events: auto; }
+    .lang-hint::before { content: ""; position: absolute; top: -7px; right: var(--arrow-right, 14px); width: 14px; height: 14px; background: inherit; transform: rotate(45deg); border-radius: 3px; }
+    .lang-hint small { display: block; font-weight: 600; opacity: .85; font-size: 11.5px; margin-top: 2px; }
+    .lang-hint-close { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border: none; border-radius: 50%; background: rgba(255,255,255,0.22); color: #fff; font-size: 13px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; }
   </style>
 </head>
 <body>
@@ -1613,9 +1645,14 @@
   </div>
   <div class="app">
     <div class="toast" id="toast"></div>
+    <div class="lang-hint" id="langHint" role="status" onclick="hideLangHint(true)">🌐 Тут можна змінити мову<small data-no-i18n>Change language · Zmień język</small><button type="button" class="lang-hint-close" aria-label="Закрити">✕</button></div>
 
     <!-- ONBOARDING SCREEN -->
-    <section class="onboarding" id="onboardingScreen">
+    <section class="onboarding" id="onboardingScreen" style="position:relative;">
+      <div class="lang-wrap onb-lang">
+            <button type="button" class="lang-btn" onclick="toggleLangMenu(event, this)" title="Змінити мову" aria-label="Змінити мову" aria-haspopup="true" aria-expanded="false"><span class="lang-flag" data-lang-flag></span></button>
+            <div class="lang-menu" role="menu" data-no-i18n></div>
+          </div>
       <div class="onb-hero">
         <div class="onb-logo logo-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M9 29 32 10l23 19v25H9Z" fill="currentColor"/><path d="M32 49S19 41 19 31a7 7 0 0 1 13-4 7 7 0 0 1 13 4c0 10-13 18-13 18Z" fill="var(--peach)"/></svg></div>
         <div class="onb-title">Моя сім'я</div>
@@ -1669,6 +1706,10 @@
             <span class="channel-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></span>
             <span>Канал</span>
           </button>
+          <div class="lang-wrap">
+            <button type="button" class="lang-btn" onclick="toggleLangMenu(event, this)" title="Змінити мову" aria-label="Змінити мову" aria-haspopup="true" aria-expanded="false"><span class="lang-flag" data-lang-flag></span></button>
+            <div class="lang-menu" role="menu" data-no-i18n></div>
+          </div>
           <button class="icon-btn quiet theme-toggle" onclick="toggleQuickTheme()" title="Змінити тему" aria-label="Змінити тему">
             <span class="ti-moon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15.2A8.5 8.5 0 0 1 8.8 4 8.5 8.5 0 1 0 20 15.2Z"/></svg></span><span class="ti-sun"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
           </button>
@@ -2286,7 +2327,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "2.0.1";
+    const APP_VERSION = "2.1";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -2295,6 +2336,820 @@
     // Реклама AdsGram (працює лише всередині Telegram). Порожньо — ще не налаштовано.
     // Reward-блок: лише цифри ("123"), interstitial-блок: з префіксом ("int-123").
     const ADSGRAM_BLOCK_ID = "64516";
+
+    // ===== Мови інтерфейсу (українська за замовчуванням, англійська, польська) =====
+    // Текст у розмітці й коді лишається українським; перекладач підміняє його на льоту
+    // (текстові вузли + атрибути placeholder/title/aria-label/alt) за словником I18N_DICT.
+    // Дані в базі завжди зберігаються українською — переклад лише для показу.
+    const LANG_KEY = "mf_lang";
+    const LANG_HINT_KEY = "mf_lang_hint_seen";
+    const I18N_LANGS = ["uk", "en", "pl"];
+    const I18N_LOCALES = { uk: "uk-UA", en: "en-GB", pl: "pl-PL" };
+    const I18N_FLAGS = {
+      uk: '<svg viewBox="0 0 30 20" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="30" height="10" fill="#0057B7"/><rect y="10" width="30" height="10" fill="#FFD700"/></svg>',
+      en: '<svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="60" height="30" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#C8102E" stroke-width="2"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>',
+      pl: '<svg viewBox="0 0 30 20" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="30" height="10" fill="#fff"/><rect y="10" width="30" height="10" fill="#DC143C"/></svg>'
+    };
+    const I18N_NAMES = { uk: "Українська", en: "English", pl: "Polski" };
+    const I18N_DICT = [
+      ["Моя сім'я — Спільний простір", "My Family — Shared space", "Moja rodzina — Wspólna przestrzeń"],
+      ["Моя сім'я", "My Family", "Moja rodzina"],
+      ["Тут завжди тепло", "Always warm here", "Tu zawsze jest ciepło"],
+      ["версія …", "version …", "wersja …"],
+      ["📲 Встановити як додаток", "📲 Install as an app", "📲 Zainstaluj jako aplikację"],
+      ["Відкрити «Моя сім'я» в Telegram", "Open «My Family» in Telegram", "Otwórz «Moja rodzina» w Telegramie"],
+      ["Спільні списки покупок, облік сімейного бюджету та особисті купони на приємні послуги.", "Shared shopping lists, family budget tracking and personal coupons for nice favours.", "Wspólne listy zakupów, domowy budżet i osobiste kupony na miłe przysługi."],
+      ["Створити сім'ю", "Create a family", "Utwórz rodzinę"],
+      ["Приєднатися", "Join", "Dołącz"],
+      ["Ваше ім'я", "Your name", "Twoje imię"],
+      ["Наприклад: Богдан", "For example: John", "Na przykład: Jan"],
+      ["Назва простору (необов'язково)", "Space name (optional)", "Nazwa przestrzeni (opcjonalnie)"],
+      ["Створити сімейний простір", "Create a family space", "Utwórz rodzinną przestrzeń"],
+      ["Наприклад: Катя", "For example: Kate", "Na przykład: Kasia"],
+      ["Код кімнати від партнера", "Room code from your partner", "Kod pokoju od partnera"],
+      ["Введіть 6-значний код", "Enter the 6-character code", "Wpisz 6-znakowy kod"],
+      ["Приєднатися до сім'ї", "Join the family", "Dołącz do rodziny"],
+      ["Наша родина", "Our family", "Nasza rodzina"],
+      ["Наш Telegram-канал", "Our Telegram channel", "Nasz kanał na Telegramie"],
+      ["Канал", "Channel", "Kanał"],
+      ["Змінити тему", "Change theme", "Zmień motyw"],
+      ["Налаштування профілю", "Profile settings", "Ustawienia profilu"],
+      ["Ви", "You", "Ty"],
+      ["🎉 Партнер використав купон!", "🎉 Your partner used a coupon!", "🎉 Partner wykorzystał kupon!"],
+      ["«Купон на масаж»", "«Massage coupon»", "«Kupon na masaż»"],
+      ["Переглянути", "View", "Zobacz"],
+      ["Вітаємо!", "Welcome!", "Witaj!"],
+      ["Прогноз погоди", "Weather forecast", "Prognoza pogody"],
+      ["Місто", "City", "Miasto"],
+      ["📅 Події", "📅 Events", "📅 Wydarzenia"],
+      ["0 подій", "0 events", "0 wydarzeń"],
+      ["Додайте першу подію", "Add your first event", "Dodaj pierwsze wydarzenie"],
+      ["Дні народження, поїздки, зустрічі — усе в одному місці", "Birthdays, trips, meetings — all in one place", "Urodziny, wyjazdy, spotkania — wszystko w jednym miejscu"],
+      ["🛒 Покупки", "🛒 Shopping", "🛒 Zakupy"],
+      ["0 списків", "0 lists", "0 list"],
+      ["Створіть список покупок", "Create a shopping list", "Utwórz listę zakupów"],
+      ["💰 Баланс", "💰 Balance", "💰 Saldo"],
+      ["0 грн", "0 UAH", "0 UAH"],
+      ["Заробітки та витрати", "Income and expenses", "Dochody i wydatki"],
+      ["🎟️ Мої купони", "🎟️ My coupons", "🎟️ Moje kupony"],
+      ["0 доступно", "0 available", "0 dostępnych"],
+      ["Подарунки від партнера", "Gifts from your partner", "Prezenty od partnera"],
+      ["💬 Стрічка", "💬 Feed", "💬 Aktualności"],
+      ["+ Допис", "+ Post", "+ Wpis"],
+      ["Поділитися новиною", "Share news", "Podziel się nowiną"],
+      ["Що нового", "What's new", "Co nowego"],
+      ["Написати новину або плани...", "Write some news or plans...", "Napisz nowinę lub plany..."],
+      ["Надіслати", "Send", "Wyślij"],
+      ["Спільний простір", "Shared space", "Wspólna przestrzeń"],
+      ["Покупки", "Shopping", "Zakupy"],
+      ["Фото чека зберігається до 7 днів і вантажиться по кліку", "Receipt photos are kept for up to 7 days and load on tap", "Zdjęcie paragonu jest przechowywane do 7 dni i ładuje się po kliknięciu"],
+      ["Назва нового списку (напр. Сільпо, Аптека)", "New list name (e.g. Supermarket, Pharmacy)", "Nazwa nowej listy (np. Biedronka, Apteka)"],
+      ["Тип списку", "List type", "Typ listy"],
+      ["🛒 Продукти", "🛒 Groceries", "🛒 Spożywcze"],
+      ["🧴 Побутова хімія", "🧴 Household supplies", "🧴 Chemia domowa"],
+      ["💊 Аптека", "💊 Pharmacy", "💊 Apteka"],
+      ["🏠 Дім", "🏠 Home", "🏠 Dom"],
+      ["👕 Одяг", "👕 Clothes", "👕 Ubrania"],
+      ["🧸 Діти", "🧸 Kids", "🧸 Dzieci"],
+      ["🔌 Техніка", "🔌 Electronics", "🔌 Elektronika"],
+      ["🎁 Подарунки", "🎁 Gifts", "🎁 Prezenty"],
+      ["🐾 Зоотовари", "🐾 Pet supplies", "🐾 Dla zwierząt"],
+      ["📦 Інше", "📦 Other", "📦 Inne"],
+      ["+ Список", "+ List", "+ Lista"],
+      ["Закриті списки та чеки", "Closed lists and receipts", "Zamknięte listy i paragony"],
+      ["Спільний облік", "Shared accounting", "Wspólne rozliczenia"],
+      ["Сімейний бюджет", "Family budget", "Budżet rodzinny"],
+      ["Загальний баланс", "Total balance", "Saldo ogółem"],
+      ["Заробітки", "Income", "Dochody"],
+      ["+0 грн", "+0 UAH", "+0 UAH"],
+      ["Витрати", "Expenses", "Wydatki"],
+      ["-0 грн", "-0 UAH", "-0 UAH"],
+      ["Залишок бюджету", "Budget left", "Pozostały budżet"],
+      ["Нова операція", "New entry", "Nowa operacja"],
+      ["Заробіток", "Income", "Dochód"],
+      ["Витрата", "Expense", "Wydatek"],
+      ["− Витрата", "− Expense", "− Wydatek"],
+      ["+ Заробіток", "+ Income", "+ Dochód"],
+      ["Сума, грн", "Amount, UAH", "Kwota, UAH"],
+      ["Опис витрати", "Expense description", "Opis wydatku"],
+      ["🏠 Комунальні", "🏠 Utilities", "🏠 Media"],
+      ["⛽ Транспорт", "⛽ Transport", "⛽ Transport"],
+      ["Зберегти в бюджет", "Save to budget", "Zapisz w budżecie"],
+      ["Витрати за категоріями", "Expenses by category", "Wydatki według kategorii"],
+      ["Історія операцій", "History", "Historia operacji"],
+      ["Календар родини", "Family calendar", "Kalendarz rodziny"],
+      ["Події", "Events", "Wydarzenia"],
+      ["Закріплена подія світиться на головній сторінці", "A pinned event glows on the home screen", "Przypięte wydarzenie świeci na stronie głównej"],
+      ["← Головна", "← Home", "← Główna"],
+      ["Нова подія", "New event", "Nowe wydarzenie"],
+      ["Назва (напр. День народження мами)", "Title (e.g. Mom's birthday)", "Nazwa (np. Urodziny mamy)"],
+      ["Опис (необов'язково): що, де, що взяти з собою...", "Description (optional): what, where, what to bring...", "Opis (opcjonalnie): co, gdzie, co zabrać ze sobą..."],
+      ["Дата", "Date", "Data"],
+      ["Час (необов'язково)", "Time (optional)", "Godzina (opcjonalnie)"],
+      ["Фото (необов'язково)", "Photo (optional)", "Zdjęcie (opcjonalnie)"],
+      ["📷 Зробити фото", "📷 Take a photo", "📷 Zrób zdjęcie"],
+      ["🖼️ З галереї", "🖼️ From gallery", "🖼️ Z galerii"],
+      ["Фото події", "Event photo", "Zdjęcie wydarzenia"],
+      ["Прибрати фото", "Remove photo", "Usuń zdjęcie"],
+      ["Створити подію", "Create event", "Utwórz wydarzenie"],
+      ["Маленькі радощі", "Little joys", "Małe radości"],
+      ["Сімейні купони", "Family coupons", "Rodzinne kupony"],
+      ["Кожен бачить лише свої подаровані купони", "Everyone sees only the coupons given to them", "Każdy widzi tylko podarowane sobie kupony"],
+      ["Створити купон", "Create coupon", "Utwórz kupon"],
+      ["Для кого:", "For whom:", "Dla kogo:"],
+      ["Назва (напр. Купон на масаж)", "Title (e.g. Massage coupon)", "Nazwa (np. Kupon na masaż)"],
+      ["Умови або побажання...", "Terms or wishes...", "Warunki lub życzenia..."],
+      ["Мої купони", "My coupons", "Moje kupony"],
+      ["Надіслані", "Sent", "Wysłane"],
+      ["Ваш простір", "Your space", "Twoja przestrzeń"],
+      ["Профіль", "Profile", "Profil"],
+      ["Ім'я, аватарка, оформлення та вихід із сім'ї", "Name, avatar, appearance and leaving the family", "Imię, awatar, wygląd i wyjście z rodziny"],
+      ["Користувач", "User", "Użytkownik"],
+      ["Telegram: перевірка...", "Telegram: checking...", "Telegram: sprawdzanie..."],
+      ["Оберіть аватарку", "Choose an avatar", "Wybierz awatar"],
+      ["Введіть ім'я", "Enter a name", "Wpisz imię"],
+      ["Зберегти налаштування", "Save settings", "Zapisz ustawienia"],
+      ["1 учасник", "1 member", "1 członek"],
+      ["⚙️ Адмін", "⚙️ Admin", "⚙️ Admin"],
+      ["Код кімнати:", "Room code:", "Kod pokoju:"],
+      ["Показати або сховати код", "Show or hide the code", "Pokaż lub ukryj kod"],
+      ["Скопіювати запрошення", "Copy invitation", "Skopiuj zaproszenie"],
+      ["Місто для прогнозу погоди", "City for the weather forecast", "Miasto do prognozy pogody"],
+      ["Не обрано", "Not selected", "Nie wybrano"],
+      ["Змінити", "Change", "Zmień"],
+      ["🎨 Оформлення", "🎨 Appearance", "🎨 Wygląd"],
+      ["✨ Авто", "✨ Auto", "✨ Auto"],
+      ["☀️ Світла", "☀️ Light", "☀️ Jasny"],
+      ["🌙 Темна", "🌙 Dark", "🌙 Ciemny"],
+      ["«Авто» повторює тему Telegram або телефона.", "«Auto» follows the Telegram or phone theme.", "«Auto» powtarza motyw Telegrama lub telefonu."],
+      ["📲 Додаток на телефоні", "📲 App on your phone", "📲 Aplikacja na telefonie"],
+      ["Окремий додаток «Моя сім'я» на телефоні: відкривається одразу у вашій сім'ї.", "A separate «My Family» app on your phone: opens straight into your family.", "Osobna aplikacja «Moja rodzina» na telefonie: otwiera się od razu w Twojej rodzinie."],
+      ["Встановити як додаток", "Install as an app", "Zainstaluj jako aplikację"],
+      ["💛 Автор застосунку", "💛 App author", "💛 Autor aplikacji"],
+      ["💛 Підтримати автора", "💛 Support the author", "💛 Wesprzyj autora"],
+      ["🤝 Співпраця", "🤝 Cooperation", "🤝 Współpraca"],
+      ["📺 Глянь рекламу — допоможи проєкту:", "📺 Watch an ad — help the project:", "📺 Obejrzyj reklamę — pomóż projektowi:"],
+      ["📺 Глянь рекламу в Telegram", "📺 Watch an ad in Telegram", "📺 Obejrzyj reklamę w Telegramie"],
+      ["🌐 Глянь рекламу в додатку", "🌐 Watch an ad in the app", "🌐 Obejrzyj reklamę w aplikacji"],
+      ["Керування сеансом", "Session", "Zarządzanie sesją"],
+      ["Вийти з сімейного простору", "Leave the family space", "Wyjdź z rodzinnej przestrzeni"],
+      ["Головна", "Home", "Główna"],
+      ["Бюджет", "Budget", "Budżet"],
+      ["Купони", "Coupons", "Kupony"],
+      ["🧾 Фото чека", "🧾 Receipt photo", "🧾 Zdjęcie paragonu"],
+      ["📋 Скопіювати список", "📋 Copy list", "📋 Skopiuj listę"],
+      ["Кількість", "Quantity", "Ilość"],
+      ["Менше", "Less", "Mniej"],
+      ["Напр. 2 або 1,5 кг", "E.g. 2 or 1.5 kg", "Np. 2 lub 1,5 kg"],
+      ["Більше", "More", "Więcej"],
+      ["шт", "pcs", "szt"],
+      ["кг", "kg", "kg"],
+      ["г", "g", "g"],
+      ["л", "l", "l"],
+      ["уп", "pack", "op"],
+      ["мл", "ml", "ml"],
+      ["пач", "pkt", "paczk"],
+      ["пляш", "btl", "butel"],
+      ["Прибрати", "Remove", "Usuń"],
+      ["Зберегти", "Save", "Zapisz"],
+      ["Ваше місто", "Your city", "Twoje miasto"],
+      ["Місто ще не обрано", "No city selected yet", "Nie wybrano jeszcze miasta"],
+      ["Почніть вводити назву міста…", "Start typing a city name…", "Zacznij wpisywać nazwę miasta…"],
+      ["📍 Визначити за геолокацією", "📍 Detect by location", "📍 Ustal według lokalizacji"],
+      ["Прибрати місто", "Remove city", "Usuń miasto"],
+      ["Прогноз: Open-Meteo. Місто зберігається лише на вашому пристрої та в Telegram.", "Forecast: Open-Meteo. The city is stored only on your device and in Telegram.", "Prognoza: Open-Meteo. Miasto jest zapisywane tylko na Twoim urządzeniu i w Telegramie."],
+      ["Адміністрування сім'ї", "Family administration", "Zarządzanie rodziną"],
+      ["Запросіть партнера в Telegram або керуйте учасниками простору.", "Invite your partner via Telegram or manage the space members.", "Zaproś partnera przez Telegram lub zarządzaj członkami przestrzeni."],
+      ["📨 Запросити через Telegram", "📨 Invite via Telegram", "📨 Zaproś przez Telegram"],
+      ["Додати на екран телефона", "Add to phone home screen", "Dodaj do ekranu telefonu"],
+      ["Зрозуміло", "Got it", "Rozumiem"],
+      ["Підтримати автора", "Support the author", "Wesprzyj autora"],
+      ["🐱 Задонатити через monobank", "🐱 Donate via monobank", "🐱 Wpłać darowiznę przez monobank"],
+      ["✈️ Написати автору в Telegram", "✈️ Message the author on Telegram", "✈️ Napisz do autora na Telegramie"],
+      ["Запрошення в сім'ю", "Family invitation", "Zaproszenie do rodziny"],
+      ["Надішліть запрошення в чат або скопіюйте потрібне посилання.", "Send the invitation to a chat or copy the link you need.", "Wyślij zaproszenie na czat lub skopiuj potrzebny link."],
+      ["💬 Надіслати в чат", "💬 Send to a chat", "💬 Wyślij na czat"],
+      ["📱 Telegram-посилання", "📱 Telegram link", "📱 Link do Telegrama"],
+      ["🌐 Посилання на сайт", "🌐 Website link", "🌐 Link do strony"],
+      ["Telegram-посилання відкриває застосунок у боті. Посилання на сайт відкривається в будь-якому браузері.", "The Telegram link opens the app in the bot. The website link opens in any browser.", "Link do Telegrama otwiera aplikację w bocie. Link do strony otwiera się w dowolnej przeglądarce."],
+      ["Закрити список покупок", "Close shopping list", "Zamknij listę zakupów"],
+      ["Фото чека зберігатиметься 7 днів, після чого видалиться автоматично.", "The receipt photo will be kept for 7 days and then deleted automatically.", "Zdjęcie paragonu będzie przechowywane 7 dni, potem zostanie automatycznie usunięte."],
+      ["Фото чека (необов'язково)", "Receipt photo (optional)", "Zdjęcie paragonu (opcjonalnie)"],
+      ["Попередній перегляд чека", "Receipt preview", "Podgląd paragonu"],
+      ["Сума за чеком, грн (обов'язково, додасться у витрати)", "Receipt total, UAH (required, will be added to expenses)", "Kwota z paragonu, UAH (wymagana, zostanie dodana do wydatków)"],
+      ["Наприклад: 645", "For example: 645", "Na przykład: 645"],
+      ["Скасувати", "Cancel", "Anuluj"],
+      ["Закрити список", "Close list", "Zamknij listę"],
+      ["↩️ Відкрити список знову (змінити товари)", "↩️ Reopen the list (change items)", "↩️ Otwórz listę ponownie (zmień produkty)"],
+      ["Фото товару", "Item photo", "Zdjęcie produktu"],
+      ["Додайте фото, щоб було зрозуміло, який саме товар шукати.", "Add a photo so it's clear exactly which item to look for.", "Dodaj zdjęcie, żeby było jasne, jakiego produktu szukać."],
+      ["Завантаження фото...", "Loading photo...", "Ładowanie zdjęcia..."],
+      ["Фото чека", "Receipt photo", "Zdjęcie paragonu"],
+      ["Завантаження фото чека...", "Loading receipt photo...", "Ładowanie zdjęcia paragonu..."],
+      ["Чек", "Receipt", "Paragon"],
+      ["версія", "version", "wersja"],
+      ["Застосунок додано на екран телефона 🎉", "The app has been added to your home screen 🎉", "Aplikacja została dodana do ekranu telefonu 🎉"],
+      ["✅ Додаток уже встановлено", "✅ The app is already installed", "✅ Aplikacja jest już zainstalowana"],
+      ["Ви зараз у встановленому додатку «Моя сім'я».", "You are now in the installed «My Family» app.", "Jesteś teraz w zainstalowanej aplikacji «Moja rodzina»."],
+      ["Ваша версія Telegram не вміє додавати міні-застосунки на екран.", "Your Telegram version can't add mini apps to the home screen.", "Twoja wersja Telegrama nie potrafi dodawać miniaplikacji do ekranu."],
+      ["1. Оновіть Telegram до останньої версії й спробуйте ще раз.", "1. Update Telegram to the latest version and try again.", "1. Zaktualizuj Telegram do najnowszej wersji i spróbuj ponownie."],
+      ["2. Або відкрийте меню міні-застосунку (⋮ чи ··· вгорі) і виберіть «Додати на головний екран», якщо такий пункт є.", "2. Or open the mini app menu (⋮ or ··· at the top) and choose «Add to Home Screen» if it's there.", "2. Albo otwórz menu miniaplikacji (⋮ lub ··· u góry) i wybierz «Dodaj do ekranu głównego», jeśli jest taka opcja."],
+      ["1. Відкрийте цю сторінку в Safari.", "1. Open this page in Safari.", "1. Otwórz tę stronę w Safari."],
+      ["2. Натисніть кнопку «Поділитися» (квадрат зі стрілкою вгору) внизу екрана.", "2. Tap the «Share» button (square with an up arrow) at the bottom of the screen.", "2. Stuknij przycisk «Udostępnij» (kwadrat ze strzałką w górę) na dole ekranu."],
+      ["3. Прокрутіть список і виберіть «На екран „Додому“».", "3. Scroll the list and choose «Add to Home Screen».", "3. Przewiń listę i wybierz «Do ekranu początkowego»."],
+      ["4. Натисніть «Додати» у правому верхньому куті.", "4. Tap «Add» in the top right corner.", "4. Stuknij «Dodaj» w prawym górnym rogu."],
+      ["1. Відкрийте цю сторінку в Chrome.", "1. Open this page in Chrome.", "1. Otwórz tę stronę w Chrome."],
+      ["2. Натисніть меню ⋮ у правому верхньому куті.", "2. Tap the ⋮ menu in the top right corner.", "2. Stuknij menu ⋮ w prawym górnym rogu."],
+      ["3. Виберіть «Додати на головний екран» або «Установити застосунок».", "3. Choose «Add to Home screen» or «Install app».", "3. Wybierz «Dodaj do ekranu głównego» lub «Zainstaluj aplikację»."],
+      ["4. Підтвердіть додавання.", "4. Confirm.", "4. Potwierdź dodanie."],
+      ["Відкрийте цю сторінку на телефоні:", "Open this page on your phone:", "Otwórz tę stronę na telefonie:"],
+      ["• iPhone: Safari → «Поділитися» → «На екран „Додому“».", "• iPhone: Safari → «Share» → «Add to Home Screen».", "• iPhone: Safari → «Udostępnij» → «Do ekranu początkowego»."],
+      ["• Android: Chrome → меню ⋮ → «Додати на головний екран».", "• Android: Chrome → menu ⋮ → «Add to Home screen».", "• Android: Chrome → menu ⋮ → «Dodaj do ekranu głównego»."],
+      ["Ви вже у встановленому додатку ✅", "You're already in the installed app ✅", "Jesteś już w zainstalowanej aplikacji ✅"],
+      ["Відкрити без встановлення", "Open without installing", "Otwórz bez instalacji"],
+      ["Встановіть «Моя сім'я» як окремий додаток: він відкриватиметься одразу у вашій сім'ї, без Telegram.", "Install «My Family» as a separate app: it will open straight into your family, without Telegram.", "Zainstaluj «Moja rodzina» jako osobną aplikację: będzie się otwierać od razu w Twojej rodzinie, bez Telegrama."],
+      ["Готово! Іконка «Моя сім'я» з'явиться на екрані телефона.", "Done! The «My Family» icon will appear on your home screen.", "Gotowe! Ikona «Moja rodzina» pojawi się na ekranie telefonu."],
+      ["На iPhone встановлення робиться так: натисніть", "On iPhone, install it like this: tap", "Na iPhonie instalacja wygląda tak: stuknij"],
+      ["«Поділитися»", "«Share»", "«Udostępnij»"],
+      ["(квадрат зі стрілкою) →", "(square with an arrow) →", "(kwadrat ze strzałką) →"],
+      ["«На екран „Додому“»", "«Add to Home Screen»", "«Do ekranu początkowego»"],
+      ["«Додати»", "«Add»", "«Dodaj»"],
+      [". Якщо цієї кнопки немає, спершу відкрийте сторінку в Safari.", ". If there's no such button, open the page in Safari first.", ". Jeśli nie ma tego przycisku, najpierw otwórz stronę w Safari."],
+      ["Натисніть меню", "Tap the menu", "Stuknij menu"],
+      ["у Chrome →", "in Chrome →", "w Chrome →"],
+      ["«Встановити застосунок»", "«Install app»", "«Zainstaluj aplikację»"],
+      ["(або «Додати на головний екран»).", "(or «Add to Home screen»).", "(lub «Dodaj do ekranu głównego»)."],
+      ["Відкрийте цю сторінку на телефоні: iPhone — Safari → «Поділитися» → «На екран „Додому“»; Android — Chrome → ⋮ → «Встановити застосунок».", "Open this page on your phone: iPhone — Safari → «Share» → «Add to Home Screen»; Android — Chrome → ⋮ → «Install app».", "Otwórz tę stronę na telefonie: iPhone — Safari → «Udostępnij» → «Do ekranu początkowego»; Android — Chrome → ⋮ → «Zainstaluj aplikację»."],
+      ["Реклама", "Ad", "Reklama"],
+      ["Цей тип реклами не працює в Telegram. Тут натисніть «Глянь рекламу в Telegram» 📺", "This type of ad doesn't work in Telegram. Here, tap «Watch an ad in Telegram» 📺", "Ten typ reklamy nie działa w Telegramie. Tutaj stuknij «Obejrzyj reklamę w Telegramie» 📺"],
+      ["Реклама в додатку скоро з'явиться. Дякуємо, що хочете допомогти! 💛", "In-app ads are coming soon. Thanks for wanting to help! 💛", "Reklama w aplikacji wkrótce się pojawi. Dziękujemy, że chcesz pomóc! 💛"],
+      ["Реклама · дякуємо за підтримку 💛", "Ad · thanks for your support 💛", "Reklama · dziękujemy za wsparcie 💛"],
+      ["Реклама поки недоступна. Дякуємо, що хочете допомогти! 💛", "Ads aren't available yet. Thanks for wanting to help! 💛", "Reklama jest na razie niedostępna. Dziękujemy, że chcesz pomóc! 💛"],
+      ["Зараз реклами немає. Спробуйте пізніше — дякуємо! 💛", "No ads right now. Try again later — thank you! 💛", "Teraz nie ma reklam. Spróbuj później — dziękujemy! 💛"],
+      ["Цей тип реклами працює лише в Telegram. Тут натисніть «Глянь рекламу в додатку» 🌐", "This type of ad only works in Telegram. Here, tap «Watch an ad in the app» 🌐", "Ten typ reklamy działa tylko w Telegramie. Tutaj stuknij «Obejrzyj reklamę w aplikacji» 🌐"],
+      ["Реклама скоро з'явиться 🙏", "Ads are coming soon 🙏", "Reklama wkrótce się pojawi 🙏"],
+      ["Завантажуємо рекламу...", "Loading the ad...", "Ładujemy reklamę..."],
+      ["Дякуємо за підтримку! 💛", "Thanks for your support! 💛", "Dziękujemy za wsparcie! 💛"],
+      ["Дякуємо, що зазирнули! 💛", "Thanks for stopping by! 💛", "Dziękujemy, że zajrzałeś! 💛"],
+      ["Подобається «Моя сім'я»? Підтримайте розвиток застосунку донатом — це дуже мотивує робити нові функції!", "Like «My Family»? Support the app with a donation — it really motivates building new features!", "Podoba Ci się «Moja rodzina»? Wesprzyj rozwój aplikacji darowizną — to bardzo motywuje do tworzenia nowych funkcji!"],
+      ["Маєте ідею, пропозицію або хочете замовити схожий застосунок? Напишіть автору в Telegram.", "Have an idea, a proposal or want to order a similar app? Message the author on Telegram.", "Masz pomysł, propozycję lub chcesz zamówić podobną aplikację? Napisz do autora na Telegramie."],
+      ["Посилання скоро з'явиться 🙏", "The link is coming soon 🙏", "Link wkrótce się pojawi 🙏"],
+      ["Канал скоро з'явиться 📢", "The channel is coming soon 📢", "Kanał wkrótce się pojawi 📢"],
+      ["Лише власник сім'ї може змінювати налаштування простору", "Only the family owner can change space settings", "Tylko właściciel rodziny może zmieniać ustawienia przestrzeni"],
+      ["Учасник", "Member", "Członek"],
+      ["Підпис збережено — його бачите лише ви", "Label saved — only you can see it", "Podpis zapisany — widzisz go tylko Ty"],
+      ["Підпис збережено на цьому пристрої — його бачите лише ви", "Label saved on this device — only you can see it", "Podpis zapisany na tym urządzeniu — widzisz go tylko Ty"],
+      ["Підпис прибрано", "Label removed", "Podpis usunięty"],
+      ["Введіть ваше ім'я", "Enter your name", "Wpisz swoje imię"],
+      ["Помилка підключення до бази даних", "Database connection error", "Błąd połączenia z bazą danych"],
+      ["створив(ла) сімейний простір «", "created the family space «", "utworzył(a) rodzinną przestrzeń «"],
+      ["Сьогодні,", "Today,", "Dziś,"],
+      ["Сімейний простір створено!", "Family space created!", "Rodzinna przestrzeń utworzona!"],
+      ["Не вдалося створити кімнату в Firebase", "Couldn't create the room in Firebase", "Nie udało się utworzyć pokoju w Firebase"],
+      ["Введіть код кімнати партнера", "Enter your partner's room code", "Wpisz kod pokoju partnera"],
+      ["Кімнату з таким кодом не знайдено", "No room found with this code", "Nie znaleziono pokoju z takim kodem"],
+      ["Це ім'я належить власнику сім'ї. Оберіть інше ім'я", "This name belongs to the family owner. Choose another name", "To imię należy do właściciela rodziny. Wybierz inne imię"],
+      ["приєднався(лася) до сімейного простору!", "joined the family space!", "dołączył(a) do rodzinnej przestrzeni!"],
+      ["Щойно", "Just now", "Przed chwilą"],
+      ["приєднався(лася) до вашого сімейного простору «", "joined your family space «", "dołączył(a) do Twojej rodzinnej przestrzeni «"],
+      ["Ви приєдналися до сім'ї!", "You joined the family!", "Dołączyłeś do rodziny!"],
+      ["Помилка підключення до кімнати", "Error connecting to the room", "Błąd połączenia z pokojem"],
+      ["Вийти з поточного сімейного простору на цьому пристрої?", "Leave the current family space on this device?", "Wyjść z obecnej rodzinnej przestrzeni na tym urządzeniu?"],
+      ["Кімнату не знайдено або видалено", "Room not found or deleted", "Pokój nie został znaleziony lub został usunięty"],
+      ["Вас видалено з цього сімейного простору", "You were removed from this family space", "Zostałeś usunięty z tej rodzinnej przestrzeni"],
+      ["Помилка збереження в Firebase", "Error saving to Firebase", "Błąd zapisu w Firebase"],
+      ["Сьогодні!", "Today!", "Dziś!"],
+      ["Завтра", "Tomorrow", "Jutro"],
+      ["день", "day", "dzień"],
+      ["дні", "days", "dni"],
+      ["днів", "days", "dni"],
+      ["Через", "In", "Za"],
+      ["Минула", "Past", "Minęło"],
+      ["подія", "event", "wydarzenie"],
+      ["події", "events", "wydarzenia"],
+      ["подій", "events", "wydarzeń"],
+      ["Найближча:", "Next:", "Najbliższe:"],
+      ["Подій поки немає 📅", "No events yet 📅", "Na razie brak wydarzeń 📅"],
+      ["Відкріпити", "Unpin", "Odepnij"],
+      ["📌 Закріпити", "📌 Pin", "📌 Przypnij"],
+      ["📷 Фото", "📷 Photo", "📷 Zdjęcie"],
+      ["🗑 Видалити", "🗑 Delete", "🗑 Usuń"],
+      ["Додав(ла):", "Added by:", "Dodał(a):"],
+      ["Введіть назву події", "Enter the event title", "Wpisz nazwę wydarzenia"],
+      ["Оберіть дату події", "Choose the event date", "Wybierz datę wydarzenia"],
+      ["Зберігаємо...", "Saving...", "Zapisujemy..."],
+      ["додав(ла) подію «", "added the event «", "dodał(a) wydarzenie «"],
+      ["Подію створено!", "Event created!", "Wydarzenie utworzone!"],
+      ["Не вдалося зберегти подію", "Couldn't save the event", "Nie udało się zapisać wydarzenia"],
+      ["Подію закріплено на головній 📌", "Event pinned to the home screen 📌", "Wydarzenie przypięte na stronie głównej 📌"],
+      ["Подію відкріплено", "Event unpinned", "Wydarzenie odpięte"],
+      ["Не вдалося закріпити подію", "Couldn't pin the event", "Nie udało się przypiąć wydarzenia"],
+      ["Видалити подію може лише автор або власник сім'ї", "Only the author or the family owner can delete an event", "Wydarzenie może usunąć tylko autor lub właściciel rodziny"],
+      ["Видалити подію «", "Delete the event «", "Usunąć wydarzenie «"],
+      ["Подію видалено", "Event deleted", "Wydarzenie usunięte"],
+      ["Не вдалося видалити подію", "Couldn't delete the event", "Nie udało się usunąć wydarzenia"],
+      ["Фото не знайдено", "Photo not found", "Nie znaleziono zdjęcia"],
+      ["Не вдалося завантажити фото", "Couldn't load the photo", "Nie udało się załadować zdjęcia"],
+      ["Telegram сповіщення: підключено ✅", "Telegram notifications: connected ✅", "Powiadomienia Telegram: połączone ✅"],
+      ["Відкрийте через Telegram для push-сповіщень", "Open via Telegram to get push notifications", "Otwórz przez Telegram, aby otrzymywać powiadomienia"],
+      ["«Моя сім'я» · версія", "«My Family» · version", "«Moja rodzina» · wersja"],
+      ["👑 Ви власник сім'ї (супер-адмін)", "👑 You are the family owner (super admin)", "👑 Jesteś właścicielem rodziny (superadmin)"],
+      ["Учасник сім'ї · власник:", "Family member · owner:", "Członek rodziny · właściciel:"],
+      ["Учасник сім'ї", "Family member", "Członek rodziny"],
+      ["Ім'я не може бути порожнім", "Name can't be empty", "Imię nie może być puste"],
+      ["Профіль оновлено!", "Profile updated!", "Profil zaktualizowany!"],
+      ["Ви власник сім'ї: запрошуйте учасників і керуйте складом простору.", "You're the family owner: invite members and manage the space.", "Jesteś właścicielem rodziny: zapraszaj członków i zarządzaj przestrzenią."],
+      ["Керувати учасниками може лише власник сім'ї", "Only the family owner can manage members", "Członkami może zarządzać tylko właściciel rodziny"],
+      [". Ви можете запросити партнера через Telegram.", ". You can invite your partner via Telegram.", ". Możesz zaprosić partnera przez Telegram."],
+      ["👑 Власник сім'ї", "👑 Family owner", "👑 Właściciel rodziny"],
+      ["Видалити", "Delete", "Usuń"],
+      ["Власник", "Owner", "Właściciel"],
+      ["🔒 Ваш підпис, напр. «Кохана»", "🔒 Your label, e.g. «Darling»", "🔒 Twój podpis, np. «Kochanie»"],
+      ["· це ви", "· that's you", "· to Ty"],
+      ["🔒 Підписи бачите лише ви — іншим учасникам показуються їхні звичайні імена.", "🔒 Only you see these labels — other members see their usual names.", "🔒 Podpisy widzisz tylko Ty — inni członkowie widzą swoje zwykłe imiona."],
+      ["Власника сім'ї не можна видалити", "The family owner can't be removed", "Nie można usunąć właściciela rodziny"],
+      ["Видалити учасника «", "Remove member «", "Usunąć członka «"],
+      ["» із сімейного простору?", "» from the family space?", "» z rodzinnej przestrzeni?"],
+      ["видалив(ла) учасника «", "removed member «", "usunął(ęła) członka «"],
+      ["» з простору", "» from the space", "» z przestrzeni"],
+      ["Учасника «", "Member «", "Członek «"],
+      ["» видалено", "» removed", "» usunięty"],
+      ["написав(ла): «", "wrote: «", "napisał(a): «"],
+      ["Продукти", "Groceries", "Spożywcze"],
+      ["Побутова хімія", "Household supplies", "Chemia domowa"],
+      ["Аптека", "Pharmacy", "Apteka"],
+      ["Дім", "Home", "Dom"],
+      ["Одяг", "Clothes", "Ubrania"],
+      ["Діти", "Kids", "Dzieci"],
+      ["Техніка", "Electronics", "Elektronika"],
+      ["Подарунки", "Gifts", "Prezenty"],
+      ["Зоотовари", "Pet supplies", "Dla zwierząt"],
+      ["Інше", "Other", "Inne"],
+      ["» · витрата в бюджеті теж отримає нову категорію", "» · the budget expense will get the new category too", "» · wydatek w budżecie też otrzyma nową kategorię"],
+      ["Тип закритого списку може змінити той, хто його закрив, або власник", "The type of a closed list can be changed by whoever closed it or the owner", "Typ zamkniętej listy może zmienić ten, kto ją zamknął, lub właściciel"],
+      ["Тип списку:", "List type:", "Typ listy:"],
+      ["Введіть назву списку покупок", "Enter the shopping list name", "Wpisz nazwę listy zakupów"],
+      ["створив(ла) новий список покупок: «", "created a new shopping list: «", "utworzył(a) nową listę zakupów: «"],
+      ["Список «", "List «", "Lista «"],
+      ["» створено", "» created", "» utworzona"],
+      ["Підказки з довідника:", "Suggestions:", "Podpowiedzi:"],
+      ["Часто купуєте:", "You often buy:", "Często kupujesz:"],
+      ["👥 Інші сім'ї часто купують:", "👥 Other families often buy:", "👥 Inne rodziny często kupują:"],
+      ["Додати фото товару", "Add item photo", "Dodaj zdjęcie produktu"],
+      ["Фото не знайдено — можна додати нове", "Photo not found — you can add a new one", "Nie znaleziono zdjęcia — możesz dodać nowe"],
+      ["Зберігаю фото...", "Saving photo...", "Zapisuję zdjęcie..."],
+      ["Фото товару збережено", "Item photo saved", "Zdjęcie produktu zapisane"],
+      ["Не вдалося зберегти фото", "Couldn't save the photo", "Nie udało się zapisać zdjęcia"],
+      ["Фото прибрано", "Photo removed", "Zdjęcie usunięte"],
+      ["Видалити «", "Delete «", "Usunąć «"],
+      ["» зі списку?", "» from the list?", "» z listy?"],
+      ["Товар видалено", "Item deleted", "Produkt usunięty"],
+      ["+ к-сть", "+ qty", "+ ilość"],
+      ["Змінити кількість", "Change quantity", "Zmień ilość"],
+      ["Кількість:", "Quantity:", "Ilość:"],
+      ["Видалити список «", "Delete the list «", "Usunąć listę «"],
+      ["Витрату", "The expense of", "Wydatek"],
+      ["грн за цей чек теж буде видалено з бюджету.", "UAH for this receipt will also be removed from the budget.", "UAH za ten paragon też zostanie usunięty z budżetu."],
+      ["Витрата за цей чек залишиться в бюджеті (видалити її може автор або власник сім'ї).", "The expense for this receipt will stay in the budget (the author or the family owner can delete it).", "Wydatek za ten paragon zostanie w budżecie (może go usunąć autor lub właściciel rodziny)."],
+      ["Список видалено", "List deleted", "Lista usunięta"],
+      ["Редагувати чек", "Edit receipt", "Edytuj paragon"],
+      ["Список: «", "List: «", "Lista: «"],
+      ["». Можна змінити суму або замінити фото чека.", "». You can change the amount or replace the receipt photo.", "». Możesz zmienić kwotę lub zastąpić zdjęcie paragonu."],
+      ["». Фото чека можна додати за бажанням — воно зберігатиметься 7 днів.", "». You can add a receipt photo if you like — it will be kept for 7 days.", "». Zdjęcie paragonu możesz dodać według uznania — będzie przechowywane 7 dni."],
+      ["Фото чека (вже є — можна замінити)", "Receipt photo (already added — can be replaced)", "Zdjęcie paragonu (już jest — można zastąpić)"],
+      ["Зберегти зміни", "Save changes", "Zapisz zmiany"],
+      ["Редагувати чек може той, хто закрив список, або власник сім'ї", "The receipt can be edited by whoever closed the list or the family owner", "Paragon może edytować ten, kto zamknął listę, lub właściciel rodziny"],
+      ["повернув(ла) список «", "reopened the list «", "przywrócił(a) listę «"],
+      ["» до покупок для редагування", "» for editing", "» do edycji"],
+      ["Список знову відкрито. Після змін закрийте його ще раз — витрата оновиться.", "The list is open again. Close it again after your changes — the expense will update.", "Lista jest znowu otwarta. Po zmianach zamknij ją ponownie — wydatek się zaktualizuje."],
+      ["Помилка: дозволені лише фотографії (JPG, PNG, WEBP)!", "Error: only photos are allowed (JPG, PNG, WEBP)!", "Błąd: dozwolone są tylko zdjęcia (JPG, PNG, WEBP)!"],
+      ["Файл пошкоджений або не є зображенням!", "The file is damaged or isn't an image!", "Plik jest uszkodzony lub nie jest obrazem!"],
+      ["Введіть суму за чеком — вона додасться у витрати", "Enter the receipt total — it will be added to expenses", "Wpisz kwotę z paragonu — zostanie dodana do wydatków"],
+      ["Чек:", "Receipt:", "Paragon:"],
+      ["Сьогодні", "Today", "Dziś"],
+      ["грн", "UAH", "UAH"],
+      ["сума", "amount", "kwota"],
+      ["нове фото чека", "new receipt photo", "nowe zdjęcie paragonu"],
+      ["список закрито повторно", "list closed again", "lista zamknięta ponownie"],
+      ["відредагував(ла) чек «", "edited the receipt «", "edytował(a) paragon «"],
+      ["закрив(ла) список «", "closed the list «", "zamknął(ęła) listę «"],
+      ["» з фото чека (", "» with a receipt photo (", "» ze zdjęciem paragonu ("],
+      ["закрив(ла) покупки «", "closed the shopping «", "zamknął(ęła) zakupy «"],
+      ["» та додав(ла) фото чека (", "» and added a receipt photo (", "» i dodał(a) zdjęcie paragonu ("],
+      ["Список закрито! Чек зберігатиметься 7 днів.", "List closed! The receipt will be kept for 7 days.", "Lista zamknięta! Paragon będzie przechowywany 7 dni."],
+      ["Список закрито, витрату додано в бюджет", "List closed, expense added to the budget", "Lista zamknięta, wydatek dodany do budżetu"],
+      ["Чек оновлено, витрату в бюджеті змінено", "Receipt updated, budget expense changed", "Paragon zaktualizowany, wydatek w budżecie zmieniony"],
+      ["Не вдалося завантажити фото чека", "Couldn't upload the receipt photo", "Nie udało się przesłać zdjęcia paragonu"],
+      ["Не вдалося закрити список, спробуйте ще раз", "Couldn't close the list, please try again", "Nie udało się zamknąć listy, spróbuj ponownie"],
+      ["Термін зберігання фото чека (7 днів) минув", "The receipt photo storage period (7 days) has expired", "Okres przechowywania zdjęcia paragonu (7 dni) minął"],
+      ["Фото чека не знайдено або вже видалено.", "Receipt photo not found or already deleted.", "Nie znaleziono zdjęcia paragonu lub zostało już usunięte."],
+      ["Помилка завантаження фото чека.", "Error loading the receipt photo.", "Błąd ładowania zdjęcia paragonu."],
+      ["Опис заробітку", "Income description", "Opis dochodu"],
+      ["Вкажіть суму та опис операції", "Enter the amount and description", "Podaj kwotę i opis operacji"],
+      ["Зарплата", "Salary", "Wynagrodzenie"],
+      ["заробіток", "income", "dochód"],
+      ["витрату", "an expense", "wydatek"],
+      ["додав(ла)", "added", "dodał(a)"],
+      ["грн)", "UAH)", "UAH)"],
+      ["Запис збережено в бюджеті", "Entry saved to the budget", "Wpis zapisany w budżecie"],
+      ["Цей список уже видалено", "This list has already been deleted", "Ta lista została już usunięta"],
+      ["закрив(ла):", "closed by:", "zamknął(ęła):"],
+      ["товар", "item", "produkt"],
+      ["товари", "items", "produkty"],
+      ["товарів", "items", "produktów"],
+      ["купив(ла):", "bought by:", "kupił(a):"],
+      ["не куплено", "not bought", "nie kupiono"],
+      ["У списку не було товарів", "The list had no items", "Na liście nie było produktów"],
+      ["створив(ла) список покупок «", "created the shopping list «", "utworzył(a) listę zakupów «"],
+      ["» за минулим чеком (", "» from a past receipt (", "» na podstawie poprzedniego paragonu ("],
+      ["поз.)", "items)", "poz.)"],
+      ["» створено з", "» created with", "» utworzona z"],
+      ["» за минулим чеком", "» from a past receipt", "» na podstawie poprzedniego paragonu"],
+      ["видалив(ла)", "deleted", "usunął(ęła)"],
+      ["Видалити запис може лише його автор або власник сім'ї", "Only its author or the family owner can delete an entry", "Wpis może usunąć tylko jego autor lub właściciel rodziny"],
+      ["Список покупок і фото чека залишаться в історії.", "The shopping list and receipt photo will stay in the history.", "Lista zakupów i zdjęcie paragonu pozostaną w historii."],
+      ["Заробіток видалено", "Income deleted", "Dochód usunięty"],
+      ["Витрату видалено", "Expense deleted", "Wydatek usunięty"],
+      ["Спочатку запросіть когось у сім'ю", "Invite someone to the family first", "Najpierw zaproś kogoś do rodziny"],
+      ["— Оберіть, кому —", "— Choose who —", "— Wybierz komu —"],
+      ["Персональна приємна послуга для тебе.", "A personal nice favour for you.", "Osobista miła przysługa dla Ciebie."],
+      ["Введіть назву купона", "Enter the coupon title", "Wpisz nazwę kuponu"],
+      ["Спочатку запросіть когось у сім'ю за кодом!", "First invite someone to the family with the code!", "Najpierw zaproś kogoś do rodziny za pomocą kodu!"],
+      ["Оберіть, кому адресований купон", "Choose who the coupon is for", "Wybierz, dla kogo jest kupon"],
+      ["надіслав(ла) персональний купон для", "sent a personal coupon to", "wysłał(a) osobisty kupon dla"],
+      ["подарував(ла) вам купон «", "gave you a coupon «", "podarował(a) Ci kupon «"],
+      ["! Зайдіть у «Моя сім'я», щоб переглянути.", "! Open «My Family» to see it.", "! Wejdź do «Moja rodzina», aby zobaczyć."],
+      ["Купон надіслано для", "Coupon sent to", "Kupon wysłany do"],
+      ["активував(ла) купон «", "redeemed the coupon «", "aktywował(a) kupon «"],
+      ["використав(ла) ваш купон «", "used your coupon «", "wykorzystał(a) Twój kupon «"],
+      ["Купон «", "Coupon «", "Kupon «"],
+      ["» використано!", "» used!", "» wykorzystany!"],
+      ["Видалити купон «", "Delete the coupon «", "Usunąć kupon «"],
+      ["Купон видалено", "Coupon deleted", "Kupon usunięty"],
+      ["Доброї ночі", "Good night", "Dobranoc"],
+      ["Доброго ранку", "Good morning", "Dzień dobry"],
+      ["Добрий день", "Good afternoon", "Dzień dobry"],
+      ["Добрий вечір", "Good evening", "Dobry wieczór"],
+      ["Ясно", "Clear", "Bezchmurnie"],
+      ["Переважно ясно", "Mostly clear", "Przeważnie bezchmurnie"],
+      ["Мінлива хмарність", "Partly cloudy", "Zmienne zachmurzenie"],
+      ["Хмарно", "Cloudy", "Pochmurno"],
+      ["Туман", "Fog", "Mgła"],
+      ["Паморозь", "Rime fog", "Szadź"],
+      ["Мряка", "Drizzle", "Mżawka"],
+      ["Сильна мряка", "Heavy drizzle", "Silna mżawka"],
+      ["Крижана мряка", "Freezing drizzle", "Marznąca mżawka"],
+      ["Невеликий дощ", "Light rain", "Lekki deszcz"],
+      ["Дощ", "Rain", "Deszcz"],
+      ["Злива", "Heavy rain", "Ulewa"],
+      ["Крижаний дощ", "Freezing rain", "Marznący deszcz"],
+      ["Невеликий сніг", "Light snow", "Lekki śnieg"],
+      ["Сніг", "Snow", "Śnieg"],
+      ["Сильний сніг", "Heavy snow", "Intensywny śnieg"],
+      ["Снігова крупа", "Snow grains", "Krupa śnieżna"],
+      ["Короткочасний дощ", "Rain showers", "Przelotny deszcz"],
+      ["Зливи", "Showers", "Przelotne opady"],
+      ["Сильні зливи", "Heavy showers", "Silne ulewy"],
+      ["Снігопад", "Snow showers", "Opady śniegu"],
+      ["Сильний снігопад", "Heavy snow showers", "Intensywne opady śniegu"],
+      ["Гроза", "Thunderstorm", "Burza"],
+      ["Гроза з градом", "Thunderstorm with hail", "Burza z gradem"],
+      ["Погода", "Weather", "Pogoda"],
+      ["Оберіть місто, де живете, і тут з'явиться погода на 5 днів", "Choose the city you live in, and a 5-day forecast will appear here", "Wybierz miasto, w którym mieszkasz, a pojawi się tu pogoda na 5 dni"],
+      ["Обрати", "Choose", "Wybierz"],
+      ["Завантажуємо прогноз…", "Loading forecast…", "Ładujemy prognozę…"],
+      ["Не вдалося отримати прогноз. Натисніть, щоб змінити місто або спробувати пізніше.", "Couldn't get the forecast. Tap to change the city or try again later.", "Nie udało się pobrać prognozy. Stuknij, aby zmienić miasto lub spróbuj później."],
+      ["💨 Вітер", "💨 Wind", "💨 Wiatr"],
+      ["м/с · 💧 Вологість", "m/s · 💧 Humidity", "m/s · 💧 Wilgotność"],
+      ["Змінити місто", "Change city", "Zmień miasto"],
+      ["· відчувається як", "· feels like", "· odczuwalna"],
+      ["Зараз:", "Now:", "Teraz:"],
+      ["Шукаємо…", "Searching…", "Szukamy…"],
+      ["Нічого не знайдено. Спробуйте іншу назву.", "Nothing found. Try another name.", "Nic nie znaleziono. Spróbuj innej nazwy."],
+      ["Немає з'єднання з сервісом погоди. Спробуйте пізніше.", "No connection to the weather service. Try again later.", "Brak połączenia z serwisem pogody. Spróbuj później."],
+      ["Місто:", "City:", "Miasto:"],
+      ["Місто прибрано", "City removed", "Miasto usunięte"],
+      ["Геолокація недоступна на цьому пристрої", "Location isn't available on this device", "Geolokalizacja jest niedostępna na tym urządzeniu"],
+      ["Визначаємо місцезнаходження…", "Detecting your location…", "Ustalamy lokalizację…"],
+      ["Моє місце", "My location", "Moje miejsce"],
+      ["Не вдалося визначити місце. Знайдіть місто через пошук.", "Couldn't detect your location. Find your city using search.", "Nie udało się ustalić miejsca. Znajdź miasto przez wyszukiwanie."],
+      ["👥 Учасники", "👥 Members", "👥 Członkowie"],
+      ["учасник", "member", "członek"],
+      ["учасники", "members", "członków"],
+      ["Поділіться кодом кімнати з партнером, щоб об'єднатися.", "Share the room code with your partner to connect.", "Udostępnij kod pokoju partnerowi, aby się połączyć."],
+      ["Спільні списки, бюджет та купони синхронізуються миттєво.", "Shared lists, budget and coupons sync instantly.", "Wspólne listy, budżet i kupony synchronizują się natychmiast."],
+      ["використав(ла) «", "used «", "wykorzystał(a) «"],
+      ["Стрічка новин поки порожня", "The news feed is empty for now", "Aktualności są na razie puste"],
+      ["активних", "active", "aktywnych"],
+      ["Актуально: «", "Current: «", "Aktualnie: «"],
+      ["Немає відкритих списків", "No open lists", "Brak otwartych list"],
+      ["Створіть список покупок вище, щоб додавати товари", "Create a shopping list above to add items", "Utwórz listę zakupów powyżej, aby dodawać produkty"],
+      ["залишилось", "left", "zostało"],
+      ["Усе куплено", "Everything bought", "Wszystko kupione"],
+      ["Позначити купленим", "Mark as bought", "Oznacz jako kupione"],
+      ["Видалити товар", "Delete item", "Usuń produkt"],
+      ["✓ Куплено (", "✓ Bought (", "✓ Kupione ("],
+      ["Повернути до списку", "Back to the list", "Przywróć do listy"],
+      ["Купив(ла):", "Bought by:", "Kupił(a):"],
+      ["Поки що немає позицій", "No items yet", "Na razie brak pozycji"],
+      ["✎ змінити", "✎ change", "✎ zmień"],
+      ["Видалити список", "Delete list", "Usuń listę"],
+      ["Додати товар у список...", "Add an item to the list...", "Dodaj produkt do listy..."],
+      ["Додати товар", "Add item", "Dodaj produkt"],
+      ["К-сть", "Qty", "Ilość"],
+      ["Одиниця", "Unit", "Jednostka"],
+      ["од.", "unit", "jedn."],
+      ["Закриті списки та чеки (", "Closed lists and receipts (", "Zamknięte listy i paragony ("],
+      ["(видалено з бюджету)", "(removed from the budget)", "(usunięto z budżetu)"],
+      ["фото видалено (7 днів)", "photo deleted (7 days)", "zdjęcie usunięte (7 dni)"],
+      ["Відкрити фото чека", "Open receipt photo", "Otwórz zdjęcie paragonu"],
+      ["Змінити тип списку", "Change list type", "Zmień typ listy"],
+      ["• Закрив(ла):", "• Closed by:", "• Zamknął(ęła):"],
+      ["Видалити з архіву", "Delete from archive", "Usuń z archiwum"],
+      ["Закритих списків ще немає", "No closed lists yet", "Nie ma jeszcze zamkniętych list"],
+      ["Залишок", "Left", "Pozostało"],
+      ["Додайте заробітки", "Add income", "Dodaj dochody"],
+      ["Витрат поки немає", "No expenses yet", "Na razie brak wydatków"],
+      ["Решта", "Rest", "Reszta"],
+      ["₴ всього", "₴ total", "₴ razem"],
+      ["🛒 Переглянути покупки ›", "🛒 View purchases ›", "🛒 Zobacz zakupy ›"],
+      ["Видалити запис", "Delete entry", "Usuń wpis"],
+      ["Операцій поки немає", "No entries yet", "Na razie brak operacji"],
+      ["доступно", "available", "dostępnych"],
+      ["Мої купони (", "My coupons (", "Moje kupony ("],
+      ["Надіслані (", "Sent (", "Wysłane ("],
+      ["У вас поки немає подарованих купонів 🎟️", "You don't have any gifted coupons yet 🎟️", "Nie masz jeszcze podarowanych kuponów 🎟️"],
+      ["Ви ще не надсилали купонів", "You haven't sent any coupons yet", "Nie wysłałeś jeszcze kuponów"],
+      ["Від:", "From:", "Od:"],
+      ["Для:", "To:", "Dla:"],
+      ["Використано", "Used", "Wykorzystano"],
+      ["✓ Використано", "✓ Used", "✓ Wykorzystano"],
+      ["Використати", "Use", "Wykorzystaj"],
+      ["Отримувач", "Recipient", "Odbiorca"],
+      ["о", "at", "o"],
+      ["використав(ла)", "used it", "wykorzystał(a)"],
+      ["отримувач", "recipient", "odbiorca"],
+      ["⏳ Очікує:", "⏳ Waiting:", "⏳ Czeka:"],
+      ["КУПОН", "COUPON", "KUPON"],
+      ["Видалити купон", "Delete coupon", "Usuń kupon"],
+      ["Вхід відновлено", "Sign-in restored", "Logowanie przywrócone"],
+      ["Приєднуйся до нашого сімейного простору «", "Join our family space «", "Dołącz do naszej rodzinnej przestrzeni «"],
+      ["»! Код кімнати:", "»! Room code:", "»! Kod pokoju:"],
+      ["Посилання:", "Link:", "Link:"],
+      ["Запрошення з Telegram-посиланням скопійовано!", "Invitation with the Telegram link copied!", "Zaproszenie z linkiem do Telegrama skopiowane!"],
+      ["Запрошення з посиланням на сайт скопійовано!", "Invitation with the website link copied!", "Zaproszenie z linkiem do strony skopiowane!"],
+      ["Не вдалося скопіювати. Посилання:", "Couldn't copy. Link:", "Nie udało się skopiować. Link:"],
+      ["Мова", "Language", "Język"],
+      ["Змінити мову", "Change language", "Zmień język"],
+      ["Тут можна змінити мову", "You can change the language here", "Tutaj możesz zmienić język"],
+      ["Закрити", "Close", "Zamknij"],
+      ["Вчора", "Yesterday", "Wczoraj"],
+      ["фото чека", "receipt photo", "zdjęcie paragonu"],
+      ["та додав(ла)", "and added", "i dodał(a)"],
+      ["Наша сім'я", "Our family", "Nasza rodzina"]
+    ];
+    let currentLang = (function () {
+      try { const v = localStorage.getItem(LANG_KEY); return I18N_LANGS.includes(v) ? v : "uk"; } catch (_) { return "uk"; }
+    })();
+    function uiLocale() { return I18N_LOCALES[currentLang] || "uk-UA"; }
+
+    const I18N_CYR = /[А-Яа-яІіЇїЄєҐґ]/;
+    // Слова, які часто бувають частиною назв, що їх вводять користувачі («Продукти на тиждень»):
+    // перекладаємо, лише коли поруч немає іншого українського слова
+    const I18N_STANDALONE = new Set(["Продукти", "Побутова хімія", "Аптека", "Дім", "Одяг", "Діти", "Техніка", "Подарунки", "Зоотовари", "Інше", "Зарплата", "Моя сім'я", "Наша сім'я", "о", "г", "л", "Дощ", "Сніг", "Туман", "Гроза", "Погода", "Місто", "Чек", "Реклама", "Канал", "Події", "Покупки", "Бюджет", "Купони", "Профіль", "Головна", "Власник", "Учасник", "Користувач",
+      "🛒 Продукти", "🧴 Побутова хімія", "💊 Аптека", "🏠 Дім", "👕 Одяг", "🧸 Діти", "🔌 Техніка", "🎁 Подарунки", "🐾 Зоотовари", "📦 Інше", "🏠 Комунальні", "⛽ Транспорт"]);
+    const I18N_WORD = /[A-Za-zА-Яа-яІіЇїЄєҐґ0-9]/;
+    const i18nCache = { lang: null, map: null, re: null, memo: new Map() };
+    function i18nPrepare() {
+      if (i18nCache.lang === currentLang) return i18nCache;
+      const idx = I18N_LANGS.indexOf(currentLang);
+      const map = new Map();
+      I18N_DICT.forEach(r => { if (r[idx]) map.set(r[0].replace(/\s+/g, " "), r[idx]); });
+      // Фрази, що починаються з цифри («0 грн»), — лише для точного збігу
+      const keys = Array.from(map.keys()).filter(k => !/^[0-9+\-]/.test(k)).sort((a, b) => b.length - a.length);
+      const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
+      const W = "A-Za-zА-Яа-яІіЇїЄєҐґ0-9";
+      let lb = false;
+      try { new RegExp("(?<!a)b"); lb = true; } catch (_) {}
+      const pat = k => (lb && I18N_WORD.test(k.charAt(0)) ? `(?<![${W}])` : "") + esc(k) + (I18N_WORD.test(k.charAt(k.length - 1)) ? `(?![${W}])` : "");
+      i18nCache.lang = currentLang;
+      i18nCache.map = map;
+      i18nCache.re = keys.length ? new RegExp(keys.map(pat).join("|"), "g") : null;
+      i18nCache.memo = new Map();
+      return i18nCache;
+    }
+    // Переклад рядка: спершу точний збіг, далі — заміна відомих фраз усередині (з межами слів)
+    function tr(str) {
+      if (currentLang === "uk" || typeof str !== "string" || !str || !I18N_CYR.test(str)) return str;
+      const c = i18nPrepare();
+      if (c.memo.has(str)) return c.memo.get(str);
+      let out;
+      const trimmed = str.trim().replace(/\s+/g, " ");
+      if (c.map.has(trimmed)) {
+        const lead = str.match(/^\s*/)[0], tail = str.match(/\s*$/)[0];
+        out = lead + c.map.get(trimmed) + tail;
+      } else if (c.re) {
+        out = str.replace(c.re, (m, offset, whole) => {
+          const first = m.charAt(0);
+          if (I18N_WORD.test(first) && offset > 0 && I18N_WORD.test(whole.charAt(offset - 1))) return m;
+          const key = m.replace(/\s+/g, " ");
+          if (I18N_STANDALONE.has(key)) {
+            const before = whole.slice(Math.max(0, offset - 2), offset), after = whole.slice(offset + m.length, offset + m.length + 2);
+            if (/[А-Яа-яІіЇїЄєҐґ'’]\s$/.test(before) || /^\s[А-Яа-яІіЇїЄєҐґ]/.test(after)) return m;
+          }
+          return c.map.get(key) || m;
+        });
+      } else out = str;
+      if (c.memo.size > 3000) c.memo.clear();
+      c.memo.set(str, out);
+      return out;
+    }
+
+    // Оригінали (українською) для повернення при зміні мови
+    const i18nTextSrc = new WeakMap();   // Text -> { src, out }
+    const i18nAttrSrc = new WeakMap();   // Element -> { attr: { src, out } }
+    const I18N_ATTRS = ["placeholder", "title", "aria-label", "alt"];
+    const I18N_SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1 };
+    function i18nSkipEl(el) {
+      for (let e = el; e && e.nodeType === 1; e = e.parentNode) {
+        if (I18N_SKIP[e.tagName] || e.isContentEditable || (e.hasAttribute && e.hasAttribute("data-no-i18n"))) return true;
+      }
+      return false;
+    }
+    function i18nText(node) {
+      const v = node.nodeValue;
+      const rec = i18nTextSrc.get(node);
+      let src = v;
+      if (rec && rec.out === v) src = rec.src;     // вузол уже перекладений — беремо оригінал
+      if (!I18N_CYR.test(src)) { if (rec) i18nTextSrc.delete(node); return; }
+      if (i18nSkipEl(node.parentNode)) return;
+      const out = tr(src);
+      i18nTextSrc.set(node, { src, out });
+      if (out !== v) node.nodeValue = out;
+    }
+    function i18nAttrs(el) {
+      if (!el.getAttribute) return;
+      let recs = i18nAttrSrc.get(el);
+      for (const a of I18N_ATTRS) {
+        const v = el.getAttribute(a);
+        if (v == null) continue;
+        const rec = recs && recs[a];
+        let src = v;
+        if (rec && rec.out === v) src = rec.src;
+        if (!I18N_CYR.test(src)) continue;
+        const out = tr(src);
+        if (!recs) { recs = {}; i18nAttrSrc.set(el, recs); }
+        recs[a] = { src, out };
+        if (out !== v) el.setAttribute(a, out);
+      }
+    }
+    function i18nTree(root) {
+      if (!root) return;
+      if (root.nodeType === 3) { i18nText(root); return; }
+      if (root.nodeType !== 1 && root.nodeType !== 9 && root.nodeType !== 11) return;
+      if (root.nodeType === 1) {
+        if (I18N_SKIP[root.tagName] || root.hasAttribute("data-no-i18n")) return;
+        i18nAttrs(root);
+      }
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+        acceptNode(n) {
+          if (n.nodeType === 1) {
+            if (n.hasAttribute("data-no-i18n")) return NodeFilter.FILTER_REJECT;
+            if (I18N_SKIP[n.tagName]) { if (n.tagName === "TEXTAREA") i18nAttrs(n); return NodeFilter.FILTER_REJECT; }
+            return NodeFilter.FILTER_ACCEPT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      let n;
+      while ((n = walker.nextNode())) {
+        if (n.nodeType === 3) i18nText(n); else i18nAttrs(n);
+      }
+    }
+    let i18nObserver = null;
+    function i18nObserve() {
+      if (i18nObserver || typeof MutationObserver !== "function") return;
+      i18nObserver = new MutationObserver(muts => {
+        if (currentLang === "uk") return;
+        for (const m of muts) {
+          if (m.type === "childList") m.addedNodes.forEach(i18nTree);
+          else if (m.type === "characterData") i18nText(m.target);
+          else if (m.type === "attributes") i18nAttrs(m.target);
+        }
+      });
+      i18nObserver.observe(document.documentElement, {
+        subtree: true, childList: true, characterData: true,
+        attributes: true, attributeFilter: I18N_ATTRS
+      });
+    }
+    // Нативні діалоги теж перекладаємо
+    (function wrapDialogs() {
+      ["alert", "confirm", "prompt"].forEach(fn => {
+        const orig = window[fn];
+        if (typeof orig !== "function") return;
+        window[fn] = function (msg, ...rest) { return orig.call(window, tr(typeof msg === "string" ? msg : String(msg ?? "")), ...rest); };
+      });
+    })();
+    function i18nApplyAll() {
+      document.documentElement.setAttribute("lang", currentLang);
+      i18nTree(document.documentElement);
+      document.querySelectorAll("[data-lang-flag]").forEach(el => { el.innerHTML = I18N_FLAGS[currentLang]; });
+      document.querySelectorAll(".lang-opt").forEach(b => b.classList.toggle("active", b.dataset.lang === currentLang));
+    }
+    function setLanguage(lang, opts) {
+      if (!I18N_LANGS.includes(lang)) return;
+      const changed = lang !== currentLang;
+      currentLang = lang;
+      try { localStorage.setItem(LANG_KEY, lang); } catch (_) {}
+      if (!(opts && opts.fromCloud)) {
+        try {
+          const w = window.Telegram && window.Telegram.WebApp;
+          if (w && w.CloudStorage && typeof w.isVersionAtLeast === "function" && w.isVersionAtLeast("6.9")) w.CloudStorage.setItem(LANG_KEY, lang, () => {});
+        } catch (_) {}
+      }
+      i18nApplyAll();
+      closeLangMenu();
+      if (changed) {
+        // Перемальовуємо екрани, щоб дати/числа взяли формат нової мови
+        try { if (typeof renderAll === "function") renderAll(); } catch (_) {}
+        try { if (typeof renderEvents === "function" && roomData) renderEvents(); } catch (_) {}
+        try { if (typeof renderProfileTab === "function" && roomData) renderProfileTab(); } catch (_) {}
+        try { if (typeof renderWeather === "function") renderWeather(); } catch (_) {}
+      }
+    }
+    function toggleLangMenu(ev, btn) {
+      if (ev) ev.stopPropagation();
+      hideLangHint(true);
+      const wrap = btn && btn.closest(".lang-wrap");
+      const menu = wrap && wrap.querySelector(".lang-menu");
+      if (!menu) return;
+      const open = !menu.classList.contains("open");
+      closeLangMenu();
+      if (open) { menu.classList.add("open"); btn.setAttribute("aria-expanded", "true"); }
+    }
+    function closeLangMenu() {
+      document.querySelectorAll(".lang-menu.open").forEach(m => m.classList.remove("open"));
+      document.querySelectorAll(".lang-btn[aria-expanded]").forEach(b => b.setAttribute("aria-expanded", "false"));
+    }
+    document.addEventListener("click", e => { if (!e.target.closest || !e.target.closest(".lang-wrap")) closeLangMenu(); });
+    function buildLangMenus() {
+      document.querySelectorAll(".lang-menu").forEach(menu => {
+        menu.innerHTML = I18N_LANGS.map(l => `<button type="button" class="lang-opt" data-lang="${l}" role="menuitem" onclick="setLanguage('${l}')"><span class="lang-flag">${I18N_FLAGS[l]}</span><span class="lang-name">${I18N_NAMES[l]}</span><span class="lang-check">✓</span></button>`).join("");
+      });
+    }
+    // Хмаринка-підказка біля прапорця: один раз, при першому запуску
+    function showLangHintOnce() {
+      let seen = false;
+      try { seen = localStorage.getItem(LANG_HINT_KEY) === "1"; } catch (_) {}
+      if (seen) return;
+      const btn = Array.from(document.querySelectorAll(".lang-btn")).find(b => b.offsetParent !== null);
+      const hint = document.getElementById("langHint");
+      if (!btn || !hint) return;
+      const r = btn.getBoundingClientRect();
+      hint.style.top = `${Math.round(r.bottom + 10)}px`;
+      const right = Math.max(8, Math.round(window.innerWidth - r.right - 6));
+      hint.style.right = `${right}px`;
+      hint.style.setProperty("--arrow-right", `${Math.max(10, Math.round(r.width / 2 + 6 - 7))}px`);
+      hint.classList.add("show");
+      clearTimeout(showLangHintOnce.t);
+      showLangHintOnce.t = setTimeout(() => hideLangHint(true), 9000);
+    }
+    function hideLangHint(markSeen) {
+      const hint = document.getElementById("langHint");
+      if (hint) hint.classList.remove("show");
+      if (markSeen) { try { localStorage.setItem(LANG_HINT_KEY, "1"); } catch (_) {} }
+    }
+    function scheduleLangHint() {
+      // після сплеш-заставки, коли видно або онбординг, або головну
+      setTimeout(function tryShow() {
+        const splash = document.getElementById("splashScreen");
+        if (splash && !splash.classList.contains("hide")) { setTimeout(tryShow, 400); return; }
+        showLangHintOnce();
+      }, 1800);
+    }
+    (function initI18n() {
+      buildLangMenus();
+      if (currentLang !== "uk") i18nApplyAll();
+      else document.querySelectorAll("[data-lang-flag]").forEach(el => { el.innerHTML = I18N_FLAGS.uk; });
+      document.querySelectorAll(".lang-opt").forEach(b => b.classList.toggle("active", b.dataset.lang === currentLang));
+      i18nObserve();
+      document.documentElement.classList.remove("i18n-pending");
+      // Мова, збережена в хмарі Telegram (якщо на цьому пристрої ще не вибрано)
+      let hasLocal = false;
+      try { hasLocal = !!localStorage.getItem(LANG_KEY); } catch (_) {}
+      if (!hasLocal) {
+        try {
+          const w = window.Telegram && window.Telegram.WebApp;
+          if (w && w.CloudStorage && typeof w.isVersionAtLeast === "function" && w.isVersionAtLeast("6.9")) {
+            w.CloudStorage.getItem(LANG_KEY, (err, val) => {
+              if (!err && I18N_LANGS.includes(val) && val !== currentLang) setLanguage(val, { fromCloud: true });
+            });
+          }
+        } catch (_) {}
+      }
+      scheduleLangHint();
+    })();
+
 
     (function initSplash() {
       const verEl = document.getElementById("splashVersion");
@@ -3685,7 +4540,7 @@
     function formatEventWhen(ev) {
       const d = new Date(`${ev.date}T${ev.time || "12:00"}`);
       if (isNaN(d.getTime())) return ev.date || "";
-      const dateStr = d.toLocaleDateString("uk-UA", { weekday: "short", day: "numeric", month: "long", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
+      const dateStr = d.toLocaleDateString(uiLocale(), { weekday: "short", day: "numeric", month: "long", year: d.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined });
       return ev.time ? `${dateStr}, ${ev.time}` : dateStr;
     }
 
@@ -4919,7 +5774,7 @@
       const parts = [];
       if (list.closedAt) parts.push(list.closedAt);
       if (list.closedBy) parts.push(`закрив(ла): ${displayName(list.closedBy, list.closedById)}`);
-      if (Number(list.totalAmount) > 0) parts.push(`${Number(list.totalAmount).toLocaleString("uk-UA")} грн`);
+      if (Number(list.totalAmount) > 0) parts.push(`${Number(list.totalAmount).toLocaleString(uiLocale())} грн`);
       parts.push(`${items.length} ${items.length === 1 ? "товар" : (items.length >= 2 && items.length <= 4 ? "товари" : "товарів")}`);
       document.getElementById("purchaseSub").textContent = parts.join(" · ");
       document.getElementById("purchaseItems").innerHTML = items.length
@@ -5013,7 +5868,7 @@
         return;
       }
       const isIncome = t.type === "income";
-      const amountStr = `${isIncome ? "+" : "−"}${Number(t.amount || 0).toLocaleString("uk-UA")} грн`;
+      const amountStr = `${isIncome ? "+" : "−"}${Number(t.amount || 0).toLocaleString(uiLocale())} грн`;
       const listNote = t.listId ? "\n\nСписок покупок і фото чека залишаться в історії." : "";
       if (!confirm(`Видалити ${isIncome ? "заробіток" : "витрату"} «${t.title}» (${amountStr})?${listNote}`)) return;
 
@@ -5178,7 +6033,7 @@
       const now = new Date();
       const dateEl = document.getElementById("hubDateLabel");
       if (dateEl) {
-        let d = now.toLocaleDateString("uk-UA", { weekday: "long", day: "numeric", month: "long" });
+        let d = now.toLocaleDateString(uiLocale(), { weekday: "long", day: "numeric", month: "long" });
         dateEl.textContent = d.charAt(0).toUpperCase() + d.slice(1);
       }
       const h = now.getHours();
@@ -5320,7 +6175,7 @@
       const d = weatherData.daily || {};
       const days = (d.time || []).map((t, i) => {
         const date = new Date(t + "T12:00:00");
-        const label = i === 0 ? "Сьогодні" : i === 1 ? "Завтра" : date.toLocaleDateString("uk-UA", { weekday: "short" });
+        const label = i === 0 ? "Сьогодні" : i === 1 ? "Завтра" : date.toLocaleDateString(uiLocale(), { weekday: "short" });
         return { label, icon: weatherInfo(d.weather_code[i])[0], max: d.temperature_2m_max[i], min: d.temperature_2m_min[i], rain: d.precipitation_probability_max ? d.precipitation_probability_max[i] : null };
       });
       card.classList.toggle("open", weatherOpen);
@@ -5390,7 +6245,7 @@
       const seq = ++citySearchSeq;
       const box = document.getElementById("cityResults");
       try {
-        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=uk&format=json`);
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=8&language=${currentLang}&format=json`);
         const data = await res.json();
         if (seq !== citySearchSeq) return;
         citySearchResults = (data.results || []).map(r => ({
@@ -5432,7 +6287,7 @@
         const lat = pos.coords.latitude, lon = pos.coords.longitude;
         let name = "Моє місце";
         try {
-          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=uk&lat=${lat}&lon=${lon}`);
+          const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=${currentLang}&lat=${lat}&lon=${lon}`);
           const j = await r.json();
           const a = j.address || {};
           name = a.city || a.town || a.village || a.municipality || a.county || name;
@@ -5691,7 +6546,7 @@
                     <div style="font-weight:750; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${listTypeEmoji(l)} ${escapeHtml(l.name)}</div>
                     <div style="font-size:11px; color:var(--muted);">
                       ${items.length} ${items.length === 1 ? "товар" : (items.length >= 2 && items.length <= 4 ? "товари" : "товарів")} • Закрив(ла): ${escapeHtml(l.closedBy || "")} • ${escapeHtml(l.closedAt || "")}
-                      ${l.totalAmount > 0 ? ` • <strong>${Number(l.totalAmount).toLocaleString("uk-UA")} грн</strong>${l.expenseDeleted ? " (видалено з бюджету)" : ""}` : ""}
+                      ${l.totalAmount > 0 ? ` • <strong>${Number(l.totalAmount).toLocaleString(uiLocale())} грн</strong>${l.expenseDeleted ? " (видалено з бюджету)" : ""}` : ""}
                       ${l.receiptExpired ? ` • <em>фото видалено (7 днів)</em>` : ""}
                     </div>
                   </div>
@@ -5728,13 +6583,13 @@
       const balance = income - expense;
       const pct = income > 0 ? Math.max(0, Math.min(100, Math.round((balance / income) * 100))) : 0;
 
-      document.getElementById("budgetTotal").textContent = `${balance.toLocaleString("uk-UA")} грн`;
-      document.getElementById("budgetIncome").textContent = `+${income.toLocaleString("uk-UA")} грн`;
-      document.getElementById("budgetExpense").textContent = `-${expense.toLocaleString("uk-UA")} грн`;
+      document.getElementById("budgetTotal").textContent = `${balance.toLocaleString(uiLocale())} грн`;
+      document.getElementById("budgetIncome").textContent = `+${income.toLocaleString(uiLocale())} грн`;
+      document.getElementById("budgetExpense").textContent = `-${expense.toLocaleString(uiLocale())} грн`;
       document.getElementById("budgetPercent").textContent = `${pct}%`;
       document.getElementById("budgetBar").style.width = `${pct}%`;
 
-      document.getElementById("hubBalance").textContent = `${balance.toLocaleString("uk-UA")} грн`;
+      document.getElementById("hubBalance").textContent = `${balance.toLocaleString(uiLocale())} грн`;
       document.getElementById("hubBudgetSub").textContent = income > 0 ? `Залишок ${pct}%` : "Додайте заробітки";
 
       const catTotals = {};
@@ -5743,7 +6598,7 @@
       });
       const monthEl = document.getElementById("budgetMonthLabel");
       if (monthEl) {
-        const m = new Date().toLocaleDateString("uk-UA", { month: "long", year: "numeric" }).replace(/\s*р\.?$/, "");
+        const m = new Date().toLocaleDateString(uiLocale(), { month: "long", year: "numeric" }).replace(/\s*р\.?$/, "");
         monthEl.textContent = m.charAt(0).toUpperCase() + m.slice(1);
       }
       const DONUT_COLORS = ["var(--peach-strong)", "var(--green-strong)", "#E2B95E", "#B5A7C8", "#8FB3CC", "#D9A48F"];
@@ -5763,7 +6618,7 @@
         document.getElementById("categorySummary").innerHTML = `
           <div class="chart-card">
             <div class="donut" style="background:conic-gradient(${stops});">
-              <div><strong>${expense.toLocaleString("uk-UA")}</strong><span>₴ всього</span></div>
+              <div><strong>${expense.toLocaleString(uiLocale())}</strong><span>₴ всього</span></div>
             </div>
             <div class="legend">
               ${shown.map(([cat, v], i) => `
@@ -5784,7 +6639,7 @@
             </div>
             <div class="tx-right">
               <div style="font-weight:800; font-size:14px; white-space:nowrap; color:${t.type === "income" ? "var(--green-strong)" : "var(--peach-strong)"};">
-                ${t.type === "income" ? "+" : "-"}${Number(t.amount).toLocaleString("uk-UA")} грн
+                ${t.type === "income" ? "+" : "-"}${Number(t.amount).toLocaleString(uiLocale())} грн
               </div>
               ${canDeleteTransaction(t) ? `<button class="tx-del-btn" title="Видалити" aria-label="Видалити запис" onclick="event.stopPropagation(); deleteTransaction('${escapeHtml(String(t.id))}')"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m3 0-1 14H7L6 7"/><path d="M10 11v6m4-6v6"/></svg></button>` : ""}
             </div>
