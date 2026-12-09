@@ -10,6 +10,8 @@
   <meta property="og:description" content="Прості застосунки для щоденного життя. «Моя сім'я» — спільні покупки, бюджет і події для всієї родини." />
   <meta property="og:type" content="website" />
   <link rel="icon" href="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCABAAEADASIAAhEBAxEB/8QAHAAAAgMBAQEBAAAAAAAAAAAABAYDBQcCAQAI/8QAPhAAAQMCBAMCCgcIAwAAAAAAAQIDBAURAAYHIRIxQWGyCBMUFSJRcYGU0iQyQ1N0kaEjREVVVmJlhLHC0f/EABQBAQAAAAAAAAAAAAAAAAAAAAD/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwDF9O8o0U0ROY8zNuyWX1qRAgocKA9w/WccUNwgEgADcn3kNRnUZocEXKOXWWxyT5HxH81KJOKtDnBQKDHSf2bdLaKR6ipbhP64gW524CydqcDplrLw/wBEf+4DfqkL+nKCPZDt/wBsAOuYLo+Xa/XlKTRaLUaiU7K8mjLcA9pAsMAM9VYg5ZfoY/1T82AnqpG/kNG+HV82C8x5bzFQAFVuhVKmpUbBUmKttJPqBIthbfXvgDXqjDVcOUGlFPUJbWk/mF4pazAhOxHKhTm1shogSIylcXADsFpV1STtvuDbncHHbi+3EtNPEKg2T6K4D9/cAofqkYBsW7alUYf4tnvLwMt7bniKS7w02kD/ABrXeXgRT3bgHfSHLjectRaVQJClJivOKcklBsrxSElSwD0JAtftxuWtetjeltUYyJkrLUB16LGbcd8apTcaMlQuhASjdSiNySeo5nH5/wBH83sZK1GpOYZiVqhsrU3KCBdQacSUKUB1Ive3Zjf9ZtH4ep0trPGT69B8qlx0IWVq440tKRZCkrTcpVbY3BGw5HACaQa8K1CryckZ2y1TmvOSFoZUypTkd9QSSW3G13tcA2IJ3HTnjBNespsZI1NqVDhFXkJCJUMKNylpwXCSevCQpN+wY5zPkvUPTeotVWVTp9LdjL4o9SikONoVyCkuJuAd+tsJddrNarc8z69V5tVl8AbD0t0rWEi9k3PTc7duADcVgikG7k38BI7mAFqwbQ93pn4CR3MBbzXLQKTv/D2+8vAandsfVBy0KlC/7gjvrwCXcAz5OyrmPOM96DlumO1CQy2HHUIWlPAkm1yVEC1zbHNKzFnTT2uTIlErk6jSo8hbUqO06FslxJsoKQboVuOdvfhl8GrOcPKGqEd6pvIYp9RZVBkPLNktFRBQsnoAtIBPQG+NC140JzHVc4zsz5OZjzo9SX49+IXktuNukekU8RCVJUfS2NwSem+AN0a8IWo5gr8PKWeaZBd85LEZufGRwpWtWyUOtG6SFHa42uRcYzLwocjwMkagN+Z2QxS6rHMphhPJhQVwuIH9t7EDoFW6YdNFNBs2w87U2vZqjsU2HTZCZKWC+l159aTdKQEEhIvYkk8hYDfCv4YObIOYNTY9Lpr6JDVDiGM+4g3T49a+JaQevDZIPbcdMBjBOLCgH6RL/AyO4cVuLTLw+kyvwMjuHAeT3eKDS1Dl5GE+8OLBwCXMR0+bHciJp813xHi1FTD5SVJTfmlQG9jYG4vY9Dc4I8hdVu3Kp7g6FMxsd4g/pgIFLuLHkeYw+5N1o1IyjAbp1LrqZMBpPC1GnsiQloepJPpAdl7YSPN0j72F8a182PRTJJ+1hfGtfNgH3NGu+qWYYS4L9fap0dwcKxTY6WFKHUce6gPYRjNkJ4R7dyfXg9NKlH7SD8az82O00eX95C+NZ+bAApGLbL44XJrh+qiA+T702/5IxGmkSBuuRT209VKmtWH5KJwPVajDhU56m0+QmXIkgJkyEAhCUA34EX3NzYlRA5AAWFyH/9k=" />
+  <meta name="google-adsense-account" content="ca-pub-7166663191604994" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-7166663191604994" crossorigin="anonymous"></script>
   <style>
     :root {
       --bg: #08080A;
@@ -58,6 +60,8 @@
     .nav-links { display: flex; gap: 24px; }
     .nav-links a { color: var(--muted); text-decoration: none; font-weight: 500; font-size: 15px; transition: color .15s; }
     .nav-links a:hover { color: var(--text); }
+    .brand { white-space: nowrap; }
+    @media (max-width: 420px) { .brand small { display: none; } .nav-links { gap: 12px !important; } }
     @media (max-width: 640px) { .nav-links { gap: 14px; } .nav-links a { font-size: 14px; } .nav-links .hide-sm { display: none; } .brand { font-size: 14px; } }
 
     /* Перший екран */
@@ -229,6 +233,19 @@
     .contact b { display: block; margin: 8px 0 2px; font-size: 17px; }
     .contact span { color: var(--muted); font-size: 15px; }
 
+
+    /* Корисне */
+    .useful { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+    .useful a {
+      display: flex; flex-direction: column; gap: 6px; padding: 22px; text-decoration: none; color: var(--text);
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md);
+      transition: transform .15s ease, border-color .15s ease, background .15s ease;
+    }
+    .useful a:hover { transform: translateY(-2px); border-color: var(--border-strong); background: var(--surface-2); }
+    .useful .ico { font-size: 26px; }
+    .useful b { font-size: 17px; line-height: 1.35; }
+    .useful span { color: var(--muted); font-size: 15px; }
+
     footer { border-top: 1px solid var(--border); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
     .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
     .foot a { color: var(--muted); }
@@ -244,6 +261,7 @@
       </a>
       <nav class="nav-links">
         <a href="#apps">Додатки</a>
+        <a href="#useful">Корисне</a>
         <a href="#about" class="hide-sm">Про нас</a>
         <a href="#contacts">Контакти</a>
       </nav>
@@ -318,6 +336,22 @@
       </div>
     </section>
 
+    <section id="useful">
+      <div class="wrap">
+        <div class="sec-head">
+          <span class="kicker">Корисне</span>
+          <h2>Поради та інструкції</h2>
+          <p>Як користуватися застосунками й організувати сімейні справи</p>
+        </div>
+        <div class="useful">
+          <a href="guide.html"><span class="ico">📘</span><b>Інструкція: як користуватися «Моєю сім'єю»</b><span>Від створення сім'ї до купонів, з прикладами екранів.</span></a>
+          <a href="simeinyi-biudzhet.html"><span class="ico">💰</span><b>Сімейний бюджет: 7 простих правил</b><span>Як рахувати гроші разом і не сваритися.</span></a>
+          <a href="spysok-pokupok.html"><span class="ico">🛒</span><b>Як планувати покупки для всієї сім'ї</b><span>Спільний список, меню на тиждень і менше зайвих чеків.</span></a>
+          <a href="faq.html"><span class="ico">❓</span><b>Питання та відповіді</b><span>Ціна, запрошення, чеки, сповіщення та безпека.</span></a>
+        </div>
+      </div>
+    </section>
+
     <section id="about">
       <div class="wrap">
         <div class="sec-head">
@@ -368,7 +402,7 @@
   <footer>
     <div class="wrap foot">
       <span>© <span id="year">2026</span> STIGLY APPS. Усі права захищено.</span>
-      <span><a href="privacy.html">Політика конфіденційності</a> · <a href="#contacts">Контакти</a></span>
+      <span><a href="guide.html">Інструкція</a> · <a href="faq.html">Питання та відповіді</a> · <a href="privacy.html">Політика конфіденційності</a> · <a href="#contacts">Контакти</a></span>
     </div>
   </footer>
   <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Скріншоти застосунку «Моя сім'я»">
