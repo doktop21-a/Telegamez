@@ -717,6 +717,36 @@
       color: var(--peach-text);
     }
 
+    .item-suggest {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: -4px;
+    }
+    .item-suggest:empty { display: none; }
+    .item-suggest .sug-label {
+      width: 100%;
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--muted);
+    }
+    .sug-chip {
+      border: 1px solid rgba(0,0,0,0.06);
+      background: #F8F2EC;
+      color: inherit;
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .sug-chip:active { transform: scale(0.97); }
+
     .shop-item {
       display: flex;
       align-items: center;
@@ -1372,20 +1402,20 @@
           <div class="card" style="padding:14px; display:flex; flex-direction:column; gap:10px;">
             <div style="font-weight:750; font-size:14px;">Нова операція</div>
             <div class="input-row">
-              <select id="txType" style="max-width:130px;">
+              <select id="txType" style="max-width:130px;" onchange="updateTxForm()">
                 <option value="expense">− Витрата</option>
                 <option value="income">+ Заробіток</option>
               </select>
               <input type="number" id="txAmount" placeholder="Сума, грн" />
             </div>
             <div class="input-row">
-              <input type="text" id="txTitle" placeholder="Опис (напр. Зарплата або Продукти)" />
+              <input type="text" id="txTitle" placeholder="Опис витрати" />
               <select id="txCategory" style="max-width:135px;">
                 <option value="Продукти">🛒 Продукти</option>
                 <option value="Комунальні">🏠 Комунальні</option>
                 <option value="Транспорт">⛽ Транспорт</option>
                 <option value="Діти">🧸 Діти</option>
-                <option value="Зарплата">💼 Заробіток</option>
+                <option value="Інше">📦 Інше</option>
               </select>
             </div>
             <button class="btn btn-primary btn-full" onclick="addTransaction()">Зберегти в бюджет</button>
@@ -1630,7 +1660,7 @@
         <div class="section-sub" id="closeListModalSubtitle">Фото чека зберігатиметься 7 днів, після чого видалиться автоматично.</div>
 
         <div>
-          <div class="section-sub" style="margin-bottom:5px; font-weight:600;" id="receiptPhotoLabel">Фото чека (обов'язково)</div>
+          <div class="section-sub" style="margin-bottom:5px; font-weight:600;" id="receiptPhotoLabel">Фото чека (необов'язково)</div>
           <div class="input-row">
             <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('receiptCameraInput').click()">📷 Зробити фото</button>
             <button class="btn btn-soft btn-full" type="button" onclick="document.getElementById('receiptFileInput').click()">🖼️ З галереї</button>
@@ -1669,7 +1699,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "1.5";
+    const APP_VERSION = "1.6";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -3467,6 +3497,60 @@
       renderShopping();
     }
 
+    // Довідник товарів: усе, що вже вводилось у списки цієї сім'ї (відкриті й закриті).
+    // Нічого окремо не зберігаємо — збираємо зі списків, частіші товари першими.
+    function normItemName(name) {
+      return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+    }
+
+    function getItemDirectory() {
+      const map = new Map();
+      const lists = (roomData && Array.isArray(roomData.shoppingLists)) ? roomData.shoppingLists : [];
+      lists.forEach(l => {
+        (Array.isArray(l.items) ? l.items : []).forEach(it => {
+          const name = String((it && it.name) || "").trim().replace(/\s+/g, " ");
+          const key = normItemName(name);
+          if (!key) return;
+          const ts = Number(it.id) || 0;
+          const entry = map.get(key);
+          if (entry) {
+            entry.count += 1;
+            if (ts > entry.last) { entry.last = ts; entry.name = name; }
+          } else {
+            map.set(key, { key, name, count: 1, last: ts });
+          }
+        });
+      });
+      return Array.from(map.values()).sort((a, b) => (b.count - a.count) || (b.last - a.last));
+    }
+
+    function renderItemSuggestions() {
+      const box = document.getElementById("itemSuggestBox");
+      const input = document.getElementById("addShopItemInput");
+      if (!box || !input || !roomData) return;
+      const list = roomData.shoppingLists.find(l => l.id === selectedListId && !l.closed);
+      if (!list) { box.innerHTML = ""; return; }
+      const inList = new Set((Array.isArray(list.items) ? list.items : []).filter(i => !i.done).map(i => normItemName(i.name)));
+      const q = normItemName(input.value);
+      let dir = getItemDirectory().filter(e => !inList.has(e.key) && e.key !== q);
+      if (q) {
+        const starts = dir.filter(e => e.key.startsWith(q));
+        const contains = dir.filter(e => !e.key.startsWith(q) && e.key.includes(q));
+        dir = starts.concat(contains);
+      }
+      dir = dir.slice(0, 8);
+      if (!dir.length) { box.innerHTML = ""; return; }
+      box.innerHTML = `<div class="sug-label">${q ? "Підказки з довідника:" : "Часто купуєте:"}</div>` +
+        dir.map(e => `<button type="button" class="sug-chip" data-name="${escapeHtml(e.name)}" onpointerdown="event.preventDefault()" onclick="addSuggestedItem(this.dataset.name)">+ ${escapeHtml(e.name)}</button>`).join("");
+    }
+
+    async function addSuggestedItem(name) {
+      const input = document.getElementById("addShopItemInput");
+      if (!input || !name) return;
+      input.value = name;
+      await addItemToActiveList();
+    }
+
     async function addItemToActiveList() {
       const input = document.getElementById("addShopItemInput");
       if (!input) return;
@@ -3486,6 +3570,7 @@
         doneBy: null
       });
       input.value = "";
+      renderItemSuggestions();
       await syncRoom();
     }
 
@@ -3555,10 +3640,10 @@
       document.getElementById("closeListModalTitle").textContent = isEdit ? "Редагувати чек" : "Закрити список покупок";
       document.getElementById("closeListModalSubtitle").textContent = isEdit
         ? `Список: «${list.name}». Можна змінити суму або замінити фото чека.`
-        : `Список: «${list.name}». Фото чека зберігатиметься 7 днів.`;
+        : `Список: «${list.name}». Фото чека можна додати за бажанням — воно зберігатиметься 7 днів.`;
       document.getElementById("receiptPhotoLabel").textContent = keepPhoto
         ? "Фото чека (вже є — можна замінити)"
-        : "Фото чека (обов'язково)";
+        : "Фото чека (необов'язково)";
       document.getElementById("closeListConfirmBtn").textContent = isEdit ? "Зберегти зміни" : "Закрити список";
       document.getElementById("reopenListBtn").style.display = isEdit ? "" : "none";
       document.getElementById("receiptFileInput").value = "";
@@ -3663,10 +3748,8 @@
       if (!list) return;
       const isEdit = closeModalMode === "edit";
       const keepOldPhoto = !validatedReceiptBase64 && hasUsableReceipt(list);
-      if (!validatedReceiptBase64 && !keepOldPhoto) {
-        showToast("Обов'язково прикріпіть дійсне фото чека!");
-        return;
-      }
+      // Фото чека необов'язкове: список можна закрити лише із сумою
+      const hasPhotoNow = !!validatedReceiptBase64 || keepOldPhoto;
 
       const amountInput = document.getElementById("receiptTotalAmount");
       const amount = Math.round((parseFloat(String(amountInput.value || "").replace(",", ".")) || 0) * 100) / 100;
@@ -3729,20 +3812,24 @@
           if (!isEdit) changes.push("список закрито повторно");
           pushFeed("✏️", "#E1EFFA", `відредагував(ла) чек «${list.name}»${changes.length ? `: ${changes.join(", ")}` : ""}`);
         } else {
-          pushFeed("🧾", "#DFF0E3", `закрив(ла) список «${list.name}» з фото чека (${amountStr})`);
+          pushFeed("🧾", "#DFF0E3", hasPhotoNow
+            ? `закрив(ла) список «${list.name}» з фото чека (${amountStr})`
+            : `закрив(ла) список «${list.name}» (${amountStr})`);
         }
         selectedListId = null;
         closeModal("closeListModal");
         await syncRoom();
         if (!wasEverClosed) {
-          await notifyPartnersInTelegram(`🧾 ${session.userName} закрив(ла) покупки «${list.name}» та додав(ла) фото чека (${amountStr}).`);
-          showToast("Список закрито! Чек зберігатиметься 7 днів.");
+          await notifyPartnersInTelegram(hasPhotoNow
+            ? `🧾 ${session.userName} закрив(ла) покупки «${list.name}» та додав(ла) фото чека (${amountStr}).`
+            : `🧾 ${session.userName} закрив(ла) покупки «${list.name}» (${amountStr}).`);
+          showToast(hasPhotoNow ? "Список закрито! Чек зберігатиметься 7 днів." : "Список закрито, витрату додано в бюджет");
         } else {
           showToast("Чек оновлено, витрату в бюджеті змінено");
         }
       } catch (err) {
         console.error(err);
-        showToast("Не вдалося завантажити фото чека");
+        showToast(validatedReceiptBase64 ? "Не вдалося завантажити фото чека" : "Не вдалося закрити список, спробуйте ще раз");
       }
     }
 
@@ -3796,6 +3883,16 @@
     }
 
     // Budget
+    // Для заробітку категорії витрат не потрібні: ховаємо селект,
+    // а підказку в описі міняємо залежно від типу операції.
+    function updateTxForm() {
+      const isIncome = document.getElementById("txType").value === "income";
+      const cat = document.getElementById("txCategory");
+      const title = document.getElementById("txTitle");
+      if (cat) cat.style.display = isIncome ? "none" : "";
+      if (title) title.placeholder = isIncome ? "Опис заробітку" : "Опис витрати";
+    }
+
     async function addTransaction() {
       const type = document.getElementById("txType").value;
       const amount = parseFloat(document.getElementById("txAmount").value);
@@ -4132,6 +4229,11 @@
       const activeList = openLists.find(l => l.id === selectedListId);
       const container = document.getElementById("activeListContainer");
 
+      // Зберігаємо набраний текст товару, якщо список перемальовується (синхронізація від інших)
+      const prevItemInput = document.getElementById("addShopItemInput");
+      const prevItemText = prevItemInput ? prevItemInput.value : "";
+      const prevItemFocused = !!prevItemInput && document.activeElement === prevItemInput;
+
       if (!activeList) {
         container.innerHTML = `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Створіть список покупок вище, щоб додавати товари</div>`;
       } else {
@@ -4154,9 +4256,10 @@
             </div>
 
             <div class="input-row">
-              <input type="text" id="addShopItemInput" placeholder="Додати товар у список..." onkeydown="if(event.key==='Enter') addItemToActiveList()" />
+              <input type="text" id="addShopItemInput" placeholder="Додати товар у список..." autocomplete="off" oninput="renderItemSuggestions()" onfocus="renderItemSuggestions()" onkeydown="if(event.key==='Enter') addItemToActiveList()" />
               <button class="btn btn-primary" onclick="addItemToActiveList()">+</button>
             </div>
+            <div class="item-suggest" id="itemSuggestBox"></div>
 
             <div style="display:flex; flex-direction:column; gap:7px;">
               ${todo.map(item => `
@@ -4194,11 +4297,20 @@
             </div>
 
             <button class="btn btn-green btn-full" onclick="openCloseListModal(${activeList.id})">
-              📸 Закрити список і додати фото чека
+              ✅ Закрити список
             </button>
           </div>
         `;
       }
+
+      const newItemInput = document.getElementById("addShopItemInput");
+      if (newItemInput) {
+        if (prevItemText) newItemInput.value = prevItemText;
+        if (prevItemFocused) {
+          try { newItemInput.focus({ preventScroll: true }); } catch (e) { newItemInput.focus(); }
+        }
+      }
+      renderItemSuggestions();
 
       document.getElementById("closedArchiveTitle").textContent = `Закриті списки та чеки (${closedLists.length})`;
       document.getElementById("closedArchiveArrow").classList.toggle("open", closedArchiveOpen);
@@ -4246,7 +4358,7 @@
             </div>
           `;
         }).join("")
-        : `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Закритих списків із чеками ще немає</div>`;
+        : `<div class="card" style="text-align:center; color:var(--muted); font-size:13px;">Закритих списків ще немає</div>`;
     }
 
     function renderBudget() {
