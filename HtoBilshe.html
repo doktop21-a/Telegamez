@@ -1011,12 +1011,9 @@
             // url= ОБОВ'ЯЗКОВИЙ: з порожнім url Telegram мовчки ігнорує посилання
             const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(gameUrl)}&text=${encodeURIComponent(shareText)}`;
 
-            // Скрипт telegram-web-app.js створює Telegram.WebApp навіть у звичайному браузері,
-            // тому перевіряємо, що ми справді всередині Telegram (initData не порожній)
-            const insideTelegram = !!(tg && tg.initData && tg.openTelegramLink);
-
             try {
-                if (insideTelegram) {
+                // У Telegram відкриває стандартне вікно вибору чату
+                if (tg && tg.openTelegramLink) {
                     tg.openTelegramLink(shareUrl);
                     return;
                 }
