@@ -12,9 +12,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <!-- Конфеті для переможця -->
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
-    <!-- Firebase SDK (Compat) -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <!-- PocketBase SDK (база гри на власному сервері) -->
+    <script src="https://cdn.jsdelivr.net/npm/pocketbase@0.29.0/dist/pocketbase.umd.js"></script>
 
     <style>
         body {
@@ -65,19 +64,170 @@
 <body class="p-4 flex flex-col items-center justify-center min-h-screen">
 
     <script>
-        // ⚙️ НАЛАШТУВАННЯ FIREBASE:
-        // 📁 Усі кімнати гри зберігаються в папці HtoBilshe/ у Firebase
+        // ⚙️ БАЗА ДАНИХ: PocketBase на власному сервері (раніше Firebase HtoBilshe/{КОД}).
+        // Кімнати — таблиця hb_rooms, гравці — hb_players. Адмінка: https://api.stiglyapps.com.ua/_/
+        // Нижче — маленький шар сумісності з API Firebase (ref/child/set/update/once/on/off),
+        // тож логіка гри не змінювалась.
         const ROOMS_PATH = 'HtoBilshe/';
+        const PB_URL = 'https://api.stiglyapps.com.ua';
 
-        const FIREBASE_CONFIG = {
-            apiKey: "AIzaSyDJqPE_fhKesMuu37eIGw83C0SeATN1JJA",
-            authDomain: "htobilshegame.firebaseapp.com",
-            databaseURL: "https://htobilshegame-default-rtdb.europe-west1.firebasedatabase.app",
-            projectId: "htobilshegame",
-            storageBucket: "htobilshegame.firebasestorage.app",
-            messagingSenderId: "974267595254",
-            appId: "1:974267595254:web:1fc9803e2620c27f736fd7"
-        };
+        function createHbDb() {
+            const pb = new PocketBase(PB_URL);
+            pb.autoCancellation(false);
+            const ROOM_FIELDS = ['code', 'hostId', 'min', 'max', 'status', 'targetNumber', 'drawTimestamp', 'createdAt'];
+            const PLAYER_FIELDS = ['name', 'number', 'ready', 'joinedAt'];
+            const f = (field, v) => pb.filter(field + ' = {:v}', { v });
+            const clone = (x) => (x === undefined ? null : JSON.parse(JSON.stringify(x)));
+
+            async function first(coll, filter) {
+                const res = await pb.collection(coll).getList(1, 1, { filter, skipTotal: true });
+                return res.items[0] || null;
+            }
+            async function load(code) {
+                const [rooms, players] = await Promise.all([
+                    pb.collection('hb_rooms').getFullList({ filter: f('code', code) }),
+                    pb.collection('hb_players').getFullList({ filter: f('room', code), sort: 'created' })
+                ]);
+                return { room: rooms[0] || null, players: new Map(players.map(p => [p.id, p])) };
+            }
+            function assemble(st) {
+                if (!st.room) return null;
+                const r = st.room;
+                const val = Object.assign({}, r.extra && typeof r.extra === 'object' ? r.extra : {});
+                ROOM_FIELDS.forEach(k => {
+                    const v = r[k];
+                    if (v !== null && v !== undefined && v !== '') val[k] = v;
+                });
+                const players = {};
+                st.players.forEach(p => {
+                    const pl = Object.assign({}, p.extra && typeof p.extra === 'object' ? p.extra : {});
+                    PLAYER_FIELDS.forEach(k => {
+                        const v = p[k];
+                        if (k === 'ready') pl.ready = !!v;
+                        else if (v !== null && v !== undefined && v !== '') pl[k] = v;
+                    });
+                    players[p.pid] = pl;
+                });
+                if (Object.keys(players).length) val.players = players;
+                return val;
+            }
+            function roomData(obj) {
+                const data = {};
+                const extra = {};
+                Object.keys(obj).forEach(k => {
+                    if (k === 'players') return;
+                    if (ROOM_FIELDS.includes(k)) data[k] = obj[k] === undefined ? null : obj[k];
+                    else if (obj[k] !== null && obj[k] !== undefined) extra[k] = obj[k];
+                });
+                if (Object.keys(extra).length) data.extra = extra;
+                return data;
+            }
+            function playerData(obj) {
+                const data = {};
+                Object.keys(obj).forEach(k => {
+                    if (PLAYER_FIELDS.includes(k)) data[k] = k === 'ready' ? !!obj[k] : (obj[k] === undefined ? null : obj[k]);
+                });
+                return data;
+            }
+            async function upsertPlayer(code, pid, patch) {
+                const rec = await first('hb_players', pb.filter('room = {:r} && pid = {:p}', { r: code, p: pid }));
+                const data = playerData(patch);
+                if (rec) return pb.collection('hb_players').update(rec.id, data);
+                return pb.collection('hb_players').create(Object.assign({ room: code, pid }, data));
+            }
+            const snap = (val) => ({ val: () => clone(val), exists: () => val !== null && val !== undefined });
+
+            function ref(path) {
+                const parts = String(path).replace(ROOMS_PATH, '').split('/').filter(Boolean);
+                const code = parts[0];
+                const sub = parts.slice(1);
+                const unsubs = [];
+                return {
+                    child: (p) => ref(path + '/' + p),
+                    once: async () => {
+                        const val = assemble(await load(code));
+                        let cur = val;
+                        for (const k of sub) cur = cur && cur[k] !== undefined ? cur[k] : null;
+                        return snap(cur);
+                    },
+                    set: async (value) => {
+                        if (sub.length) throw new Error('Unsupported set: ' + path);
+                        const existing = await first('hb_rooms', f('code', code));
+                        const data = roomData(Object.assign({}, value, { code }));
+                        if (existing) await pb.collection('hb_rooms').update(existing.id, data);
+                        else await pb.collection('hb_rooms').create(data);
+                        const players = (value && value.players) || {};
+                        await Promise.all(Object.keys(players).map(pid => upsertPlayer(code, pid, players[pid] || {})));
+                    },
+                    update: async (updates) => {
+                        if (sub[0] === 'players' && sub[1] && sub.length === 2) {
+                            await upsertPlayer(code, sub[1], updates || {});
+                            return;
+                        }
+                        if (sub.length) throw new Error('Unsupported update: ' + path);
+                        const roomPatch = {};
+                        const playerPatches = {};
+                        Object.keys(updates || {}).forEach(k => {
+                            const p = k.split('/');
+                            if (p[0] === 'players' && p.length === 3) {
+                                (playerPatches[p[1]] = playerPatches[p[1]] || {})[p[2]] = updates[k];
+                            } else if (p.length === 1) {
+                                roomPatch[k] = updates[k];
+                            }
+                        });
+                        if (Object.keys(roomPatch).length) {
+                            const room = await first('hb_rooms', f('code', code));
+                            if (!room) throw new Error('Room not found');
+                            await pb.collection('hb_rooms').update(room.id, roomData(roomPatch));
+                        }
+                        await Promise.all(Object.keys(playerPatches).map(pid => upsertPlayer(code, pid, playerPatches[pid])));
+                    },
+                    on: (evt, cb) => {
+                        let st = null;
+                        let stopped = false;
+                        let timer = null;
+                        let last;
+                        const emit = () => {
+                            if (stopped || !st) return;
+                            const val = assemble(st);
+                            const c = JSON.stringify(val);
+                            if (c === last) return;
+                            last = c;
+                            cb(snap(val));
+                        };
+                        const schedule = () => { clearTimeout(timer); timer = setTimeout(emit, 50); };
+                        const reload = async () => {
+                            try { st = await load(code); emit(); }
+                            catch (e) { if (!stopped) setTimeout(reload, 2000); }
+                        };
+                        (async () => {
+                            try {
+                                unsubs.push(await pb.collection('hb_rooms').subscribe('*', (e) => {
+                                    if (!st) return;
+                                    st.room = e.action === 'delete' ? null : e.record;
+                                    schedule();
+                                }, { filter: f('code', code) }));
+                                unsubs.push(await pb.collection('hb_players').subscribe('*', (e) => {
+                                    if (!st) return;
+                                    if (e.action === 'delete') st.players.delete(e.record.id);
+                                    else st.players.set(e.record.id, e.record);
+                                    schedule();
+                                }, { filter: f('room', code) }));
+                            } catch (e) { console.warn('realtime:', e && e.message); }
+                            if (stopped) unsubs.splice(0).forEach(u => u());
+                            await reload();
+                        })();
+                        let connectedOnce = false;
+                        pb.realtime.subscribe('PB_CONNECT', () => { if (connectedOnce) reload(); connectedOnce = true; })
+                            .then(u => { if (stopped) u(); else unsubs.push(u); }).catch(() => {});
+                        unsubs.push(() => { stopped = true; clearTimeout(timer); });
+                        return cb;
+                    },
+                    off: () => { unsubs.splice(0).forEach(u => { try { u(); } catch (_) {} }); }
+                };
+            }
+            return { ref };
+        }
     </script>
 
     <div class="w-full max-w-md mx-auto">
@@ -489,11 +639,10 @@
         function initApp() {
             initPlayerName();
             try {
-                if (!FIREBASE_CONFIG || !FIREBASE_CONFIG.databaseURL) {
-                    throw new Error('Відсутній databaseURL у налаштуваннях.');
+                if (typeof PocketBase === 'undefined') {
+                    throw new Error('Не завантажилась бібліотека бази даних.');
                 }
-                firebase.initializeApp(FIREBASE_CONFIG);
-                db = firebase.database();
+                db = createHbDb();
 
                 let autoRoom = null;
                 if (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) {
@@ -560,7 +709,7 @@
                 status: 'lobby',
                 targetNumber: null,
                 drawTimestamp: null,
-                createdAt: firebase.database.ServerValue.TIMESTAMP,
+                createdAt: Date.now(),
                 players: {
                     [myPlayerId]: {
                         name: name,
