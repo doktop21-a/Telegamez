@@ -6,9 +6,7 @@
     <title>NEON STRIKE: VOID HORIZON 3.0</title>
     <!-- Telegram WebApp SDK -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <!-- Firebase Realtime Database SDK -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pocketbase@0.29.0/dist/pocketbase.umd.js"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@500;600;700&display=swap');
 
@@ -554,7 +552,7 @@
     <div id="scr-rank" class="screen" style="display: none;">
         <div class="card">
             <h1 style="font-size: 24px;">ЗАЛ СЛАВИ</h1>
-            <div class="sub" id="rank-status">ЗАВАНТАЖЕННЯ З FIREBASE...</div>
+            <div class="sub" id="rank-status">ЗАВАНТАЖЕННЯ РЕЙТИНГУ...</div>
             <div class="scroll-list" id="rank-list"></div>
             <button class="btn btn-ghost" onclick="UI.show('scr-menu')">← НАЗАД</button>
         </div>
@@ -642,24 +640,476 @@ if (!startParamRoom && queryParam) {
 document.getElementById('ui-pilot-name').innerText = Pilot.name.toUpperCase();
 
 // ============================================================================
-// 2. FIREBASE REALTIME DATABASE
+// 2. БАЗА ДАНИХ (PocketBase на власному сервері)
 // ============================================================================
-const firebaseConfig = {
-    apiKey: "AIzaSyDJqPE_fhKesMuu37eIGw83C0SeATN1JJA",
-    authDomain: "htobilshegame.firebaseapp.com",
-    databaseURL: "https://htobilshegame-default-rtdb.europe-west1.firebasedatabase.app",
-    projectId: "htobilshegame",
-    storageBucket: "htobilshegame.firebasestorage.app",
-    messagingSenderId: "974267595254",
-    appId: "1:974267595254:web:fb27477ffe591d57736fd7"
-};
+// ===== База гри: PocketBase на власному сервері (замість Firebase Realtime Database) =====
+// Дані лежать у таблиці game_nodes: один запис = один «вузол» дерева (path → value).
+// Які вузли стають окремими записами, задає список шаблонів (boundaries), решта зберігається
+// всередині найближчого запису. Нижче — шар сумісності з потрібною частиною API Firebase
+// (ref/child/set/update/remove/push/once/on/off/onDisconnect/orderByChild/limitToLast),
+// тож логіка гри не змінювалась. Адмінка: https://api.stiglyapps.com.ua/_/
+function createGameDb(pbUrl, boundaryPatterns) {
+  const pb = new PocketBase(pbUrl);
+  pb.autoCancellation(false);
+  const COLL = "game_nodes";
+  const MIN_WRITE_GAP = 80;          // мс між записами одного вузла (решта зливається)
+  const HEARTBEAT_MS = 5000;         // «я ще тут» для onDisconnect()
+  const STALE_MS = 20000;            // після цього гравця вважаємо таким, що вийшов
+  const pats = boundaryPatterns.map(p => p.split("/"));
+
+  const norm = (p) => String(p || "").split("/").filter(Boolean).join("/");
+  const segs = (p) => (p ? p.split("/") : []);
+  const matches = (pat, s) => pat.length === s.length && pat.every((x, i) => x === "*" || x === s[i]);
+  const isBoundary = (path) => pats.some(p => matches(p, segs(path)));
+  const hasBoundaryBelow = (path) => {
+    const s = segs(path);
+    return pats.some(p => p.length > s.length && s.every((x, i) => p[i] === "*" || p[i] === x));
+  };
+  const boundaryOf = (path) => {
+    const s = segs(path);
+    for (let i = s.length; i > 0; i--) {
+      const pp = s.slice(0, i).join("/");
+      if (isBoundary(pp)) return pp;
+    }
+    return null;
+  };
+  const isObj = (x) => x !== null && typeof x === "object" && !Array.isArray(x);
+  const clone = (x) => (x === undefined || x === null ? null : JSON.parse(JSON.stringify(x)));
+  const rel = (base, path) => (path === base ? [] : segs(path.slice(base.length + 1)));
+  const dig = (v, parts) => {
+    let cur = v;
+    for (const k of parts) {
+      if (cur === null || cur === undefined || typeof cur !== "object") return null;
+      cur = cur[k];
+    }
+    return cur === undefined ? null : cur;
+  };
+  const putAt = (v, parts, val) => {
+    if (!parts.length) return val === undefined ? null : val;
+    const root = isObj(v) ? v : {};
+    let cur = root;
+    parts.forEach((k, i) => {
+      if (i === parts.length - 1) {
+        if (val === null || val === undefined) delete cur[k];
+        else cur[k] = val;
+      } else {
+        if (!isObj(cur[k])) cur[k] = {};
+        cur = cur[k];
+      }
+    });
+    return root;
+  };
+  const prune = (v) => {
+    if (Array.isArray(v)) return v.length ? v : null;
+    if (!isObj(v)) return v === undefined ? null : v;
+    const out = {};
+    Object.keys(v).forEach(k => {
+      const c = prune(v[k]);
+      if (c !== null && c !== undefined) out[k] = c;
+    });
+    return Object.keys(out).length ? out : null;
+  };
+
+  // ----- Кеш записів: path → { id, value, ephemeral, alive, pending, inflight, lastSent } -----
+  const cache = new Map();
+  const entry = (path) => {
+    let e = cache.get(path);
+    if (!e) { e = { id: null, value: null, ephemeral: false, alive: 0, pending: false, inflight: null, lastSent: 0, waiters: [] }; cache.set(path, e); }
+    return e;
+  };
+  const isLive = (e) => e && e.value !== null && e.value !== undefined && !(e.ephemeral && Date.now() - (e.alive || 0) > STALE_MS);
+  function applyServer(rec, deleted) {
+    const e = entry(rec.path);
+    if (e.pending || e.inflight) { if (!deleted) e.id = rec.id; return false; }
+    if (deleted) { e.id = null; e.value = null; return true; }
+    e.id = rec.id;
+    e.value = rec.value === undefined ? null : rec.value;
+    e.ephemeral = !!rec.ephemeral;
+    e.alive = Number(rec.alive) || 0;
+    return true;
+  }
+
+  // ----- Відправка одного запису (з об'єднанням частих змін) -----
+  async function sendRecord(path) {
+    const e = entry(path);
+    const value = prune(clone(e.value));
+    const data = { value, ephemeral: e.ephemeral, alive: e.alive };
+    if (value === null) {
+      if (!e.id) {
+        const found = await pb.collection(COLL).getList(1, 1, { filter: pb.filter("path = {:p}", { p: path }), skipTotal: true });
+        if (found.items[0]) e.id = found.items[0].id;
+      }
+      if (e.id) { try { await pb.collection(COLL).delete(e.id); } catch (err) { if (err.status !== 404) throw err; } }
+      e.id = null;
+      return;
+    }
+    if (e.id) {
+      try { await pb.collection(COLL).update(e.id, data); return; }
+      catch (err) { if (err.status !== 404) throw err; e.id = null; }
+    }
+    try {
+      const rec = await pb.collection(COLL).create(Object.assign({ path, root: segs(path)[0] }, data));
+      e.id = rec.id;
+    } catch (err) {
+      const found = await pb.collection(COLL).getList(1, 1, { filter: pb.filter("path = {:p}", { p: path }), skipTotal: true });
+      if (!found.items[0]) throw err;
+      e.id = found.items[0].id;
+      await pb.collection(COLL).update(e.id, data);
+    }
+  }
+  function flush(path) {
+    const e = entry(path);
+    return new Promise((resolve, reject) => {
+      e.waiters.push({ resolve, reject });
+      e.pending = true;
+      if (e.inflight || e.timer) return;
+      const run = () => {
+        e.timer = null;
+        const waiters = e.waiters.splice(0);
+        e.pending = false;
+        e.lastSent = Date.now();
+        e.inflight = sendRecord(path)
+          .then(() => waiters.forEach(w => w.resolve()))
+          .catch(err => { console.warn("save error", path, err && err.message); waiters.forEach(w => w.reject(err)); })
+          .finally(() => {
+            e.inflight = null;
+            if (e.pending) schedule();
+          });
+      };
+      const schedule = () => {
+        const wait = Math.max(0, MIN_WRITE_GAP - (Date.now() - e.lastSent));
+        e.timer = setTimeout(run, wait);
+      };
+      schedule();
+    });
+  }
+
+  // ----- Розкладання значення на записи -----
+  // Повертає { inline, recs: [{path, value}] }: inline — частина, що лишається в записі-предку
+  function split(path, value, recs) {
+    if (!isObj(value)) return value;
+    const out = {};
+    Object.keys(value).forEach(k => {
+      const cp = path ? `${path}/${k}` : k;
+      const v = value[k];
+      if (isBoundary(cp)) {
+        recs.push({ path: cp, value: split(cp, v, recs) });
+      } else if (hasBoundaryBelow(cp)) {
+        split(cp, v, recs);
+      } else if (v !== null && v !== undefined) {
+        out[k] = v;
+      }
+    });
+    return out;
+  }
+
+  async function fetchUnder(path) {
+    const b = boundaryOf(path);
+    const filter = pb.filter("path = {:p} || path ~ {:q}" + (b && b !== path ? " || path = {:b}" : ""), { p: path, q: `${path}/%`, b: b || path });
+    const items = await pb.collection(COLL).getFullList({ filter, batch: 500 });
+    const seen = new Set(items.map(r => r.path));
+    items.forEach(r => applyServer(r, false));
+    cache.forEach((e, p) => {
+      if ((p === path || p.startsWith(path + "/") || p === b) && !seen.has(p) && !e.pending && !e.inflight) { e.value = null; e.id = null; }
+    });
+  }
+
+  function assemble(path) {
+    const b = boundaryOf(path);
+    let val = null;
+    if (b) {
+      const be = cache.get(b);
+      if (isLive(be)) val = clone(dig(be.value, rel(b, path)));
+    }
+    cache.forEach((e, p) => {
+      if (!p.startsWith(path + "/") || !isLive(e)) return;
+      // ефемерний вузол прибирає й усе під ним
+      const parts = rel(path, p);
+      for (let i = 1; i < parts.length; i++) {
+        const anc = cache.get(path + "/" + parts.slice(0, i).join("/"));
+        if (anc && anc.ephemeral && !isLive(anc)) return;
+      }
+      val = putAt(isObj(val) ? val : {}, parts, mergeInto(dig(val, parts), clone(e.value)));
+    });
+    return prune(val);
+  }
+  function mergeInto(existing, v) {
+    if (isObj(existing) && isObj(v)) return Object.assign({}, existing, v);
+    if (isObj(existing) && (v === null || v === undefined)) return existing;
+    return v;
+  }
+
+  // ----- Запис за шляхом -----
+  async function writeAt(path, value, opts) {
+    path = norm(path);
+    value = clone(value);
+    const ops = [];
+    const b = boundaryOf(path);
+    if (b && b !== path && !hasBoundaryBelow(path)) {
+      // всередині запису-предка: змінюємо частину його значення
+      if (!opts || !opts.noFetch) {
+        const be = cache.get(b);
+        if (!be || (!be.id && be.value === null && !be.pending && !be.inflight)) await fetchUnder(b).catch(() => {});
+      }
+      const be = entry(b);
+      be.value = putAt(clone(be.value) || {}, rel(b, path), value);
+      ops.push(flush(b));
+      notify();
+      return Promise.all(ops);
+    }
+    // спершу прибираємо старі записи під цим шляхом, яких більше немає в новому значенні
+    const recs = [];
+    let inline = null;
+    if (isBoundary(path)) recs.push({ path, value: (inline = split(path, value, recs)) });
+    else split(path, isObj(value) ? value : {}, recs);
+    if (b && b !== path && hasBoundaryBelow(path)) {
+      // напр. rooms/1234/players: у записі кімнати цього ключа бути не повинно
+      const be = cache.get(b);
+      if (be && isObj(be.value) && dig(be.value, rel(b, path)) !== null) {
+        be.value = putAt(clone(be.value), rel(b, path), null);
+        ops.push(flush(b));
+      }
+    }
+    const leafRecord = isBoundary(path) && !hasBoundaryBelow(path);
+    if (!leafRecord && (!opts || !opts.noFetch)) await fetchUnder(path).catch(() => {});
+    const keep = new Set(recs.map(r => r.path));
+    cache.forEach((e, p) => {
+      if ((p === path || p.startsWith(path + "/")) && !keep.has(p) && (e.id || e.value !== null)) {
+        e.value = null;
+        ops.push(flush(p));
+      }
+    });
+    recs.forEach(r => {
+      const e = entry(r.path);
+      e.value = r.value;
+      ops.push(flush(r.path));
+    });
+    notify();
+    return Promise.all(ops);
+  }
+
+  async function updateAt(path, obj) {
+    path = norm(path);
+    if (!isObj(obj)) return writeAt(path, obj);
+    const b = boundaryOf(path);
+    const direct = {};
+    const separate = [];
+    Object.keys(obj).forEach(k => {
+      const cp = `${path}/${k}`;
+      if (k.includes("/") || isBoundary(cp) || hasBoundaryBelow(cp) || !b) separate.push([cp, obj[k]]);
+      else direct[k] = obj[k];
+    });
+    const ops = [];
+    if (Object.keys(direct).length) {
+      const be0 = cache.get(b);
+      if (!be0 || (!be0.id && be0.value === null && !be0.pending && !be0.inflight)) await fetchUnder(b).catch(() => {});
+      const be = entry(b);
+      let v = clone(be.value) || {};
+      const base = rel(b, path);
+      Object.keys(direct).forEach(k => { v = putAt(v, base.concat([k]), clone(direct[k])); });
+      be.value = v;
+      ops.push(flush(b));
+    }
+    for (const [cp, v] of separate) ops.push(writeAt(cp, v));
+    notify();
+    return Promise.all(ops);
+  }
+
+  // ----- Слухачі -----
+  const listeners = [];   // { path, evt, cb, lastCanon, knownChildren }
+  const subs = new Map(); // path → { unsub, count }
+  let notifyTimer = null;
+  function notify() {
+    if (notifyTimer) return;
+    notifyTimer = setTimeout(() => {
+      notifyTimer = null;
+      listeners.slice().forEach(fire);
+    }, 0);
+  }
+  function fire(l) {
+    if (!l.ready) return;
+    if (l.evt === "value") {
+      const val = assemble(l.path);
+      const c = JSON.stringify(val);
+      if (c === l.lastCanon) return;
+      l.lastCanon = c;
+      try { l.cb(snap(l.path, val)); } catch (e) { console.error(e); }
+    } else if (l.evt === "child_added") {
+      const val = assemble(l.path);
+      const keys = isObj(val) ? Object.keys(val) : [];
+      keys.forEach(k => {
+        if (l.known.has(k)) return;
+        l.known.add(k);
+        try { l.cb(snap(`${l.path}/${k}`, val[k])); } catch (e) { console.error(e); }
+      });
+      // ключі, яких уже немає, можна буде додати знову
+      Array.from(l.known).forEach(k => { if (!keys.includes(k)) l.known.delete(k); });
+    }
+  }
+  async function ensureSub(path) {
+    const s = subs.get(path);
+    if (s) { s.count++; return; }
+    const rec = { unsub: null, count: 1 };
+    subs.set(path, rec);
+    const b = boundaryOf(path);
+    const filter = pb.filter("path = {:p} || path ~ {:q}" + (b && b !== path ? " || path = {:b}" : ""), { p: path, q: `${path}/%`, b: b || path });
+    try {
+      rec.unsub = await pb.collection(COLL).subscribe("*", (ev) => {
+        const p = ev.record.path;
+        if (!(p === path || p.startsWith(path + "/") || p === b)) return;
+        if (applyServer(ev.record, ev.action === "delete")) notify();
+      }, { filter });
+      if (!subs.has(path) || subs.get(path) !== rec) rec.unsub();
+    } catch (e) {
+      console.warn("realtime subscribe failed", e && e.message);
+    }
+  }
+  function releaseSub(path) {
+    const s = subs.get(path);
+    if (!s) return;
+    if (--s.count > 0) return;
+    subs.delete(path);
+    if (s.unsub) s.unsub();
+  }
+  async function reloadWatched() {
+    for (const path of Array.from(subs.keys())) {
+      try { await fetchUnder(path); } catch (_) {}
+    }
+    notify();
+  }
+  let connectedOnce = false;
+  pb.realtime.subscribe("PB_CONNECT", () => {
+    if (connectedOnce) reloadWatched();
+    connectedOnce = true;
+  }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) reloadWatched(); });
+
+  // ----- onDisconnect(): серцебиття замість постійного з'єднання -----
+  const heartbeats = new Set();
+  setInterval(() => {
+    heartbeats.forEach(path => {
+      const e = cache.get(path);
+      if (!e || e.value === null) { heartbeats.delete(path); return; }
+      e.alive = Date.now();
+      flush(path).catch(() => {});
+    });
+    notify(); // перевірити, чи не «зник» хтось інший
+  }, HEARTBEAT_MS);
+
+  // ----- Знімок -----
+  function snap(path, val) {
+    const v = val === undefined ? null : val;
+    const key = segs(path).slice(-1)[0] || null;
+    const s = {
+      key,
+      ref: ref(path),
+      val: () => clone(v),
+      exists: () => v !== null && v !== undefined,
+      child: (k) => snap(`${path}/${k}`, dig(v, segs(norm(k)))),
+      forEach: (fn) => {
+        if (!isObj(v) && !Array.isArray(v)) return false;
+        const keys = s._order || Object.keys(v);
+        for (const k of keys) {
+          if (fn(snap(`${path}/${k}`, v[k])) === true) return true;
+        }
+        return false;
+      }
+    };
+    return s;
+  }
+
+  let pushLast = 0;
+  let pushSeq = 0;
+  function pushId() {
+    const now = Date.now();
+    pushSeq = now === pushLast ? pushSeq + 1 : 0;
+    pushLast = now;
+    return "-" + now.toString(36).padStart(9, "0") + pushSeq.toString(36).padStart(3, "0") + Math.random().toString(36).slice(2, 7);
+  }
+
+  function ref(path) {
+    path = norm(path);
+    const r = {
+      key: segs(path).slice(-1)[0] || null,
+      path,
+      child: (p) => ref(`${path}/${norm(p)}`),
+      set: (v) => writeAt(path, v),
+      update: (obj) => updateAt(path, obj),
+      remove: () => { heartbeats.delete(path); return writeAt(path, null); },
+      push: (v) => {
+        const child = ref(`${path}/${pushId()}`);
+        const p = v === undefined ? Promise.resolve() : child.set(v);
+        child.then = p.then.bind(p);
+        child.catch = p.catch.bind(p);
+        return child;
+      },
+      once: async () => {
+        await fetchUnder(path);
+        return snap(path, assemble(path));
+      },
+      on: (evt, cb) => {
+        const l = { path, evt, cb, lastCanon: undefined, known: new Set(), ready: false };
+        listeners.push(l);
+        (async () => {
+          await ensureSub(path);
+          try { await fetchUnder(path); } catch (e) { console.warn("load failed", path, e && e.message); }
+          l.ready = true;
+          fire(l);
+        })();
+        return cb;
+      },
+      off: (evt, cb) => {
+        for (let i = listeners.length - 1; i >= 0; i--) {
+          const l = listeners[i];
+          if (l.path !== path) continue;
+          if (evt && l.evt !== evt) continue;
+          if (cb && l.cb !== cb) continue;
+          listeners.splice(i, 1);
+          releaseSub(path);
+        }
+      },
+      onDisconnect: () => ({
+        remove: async () => {
+          const e = entry(path);
+          e.ephemeral = true;
+          e.alive = Date.now();
+          heartbeats.add(path);
+          if (e.value !== null) await flush(path).catch(() => {});
+        },
+        cancel: () => { heartbeats.delete(path); }
+      }),
+      orderByChild: (field) => {
+        const q = (limit) => ({
+          once: async () => {
+            await fetchUnder(path);
+            const val = assemble(path) || {};
+            const keys = Object.keys(val).sort((a, b) => (Number(dig(val[a], [field])) || 0) - (Number(dig(val[b], [field])) || 0));
+            const take = limit ? keys.slice(-limit) : keys;
+            const out = {};
+            take.forEach(k => { out[k] = val[k]; });
+            const s = snap(path, take.length ? out : null);
+            s._order = take;
+            return s;
+          }
+        });
+        return { limitToLast: (n) => q(n), once: () => q(0).once() };
+      }
+    };
+    return r;
+  }
+
+  return { ref, pb };
+}
 
 let db = null;
 try {
-    firebase.initializeApp(firebaseConfig);
-    db = firebase.database();
+    db = createGameDb("https://api.stiglyapps.com.ua", [
+        "neon_strike_v3/leaderboard/*",
+        "neon_strike_v3/rooms/*",
+        "neon_strike_v3/rooms/*/players/*"
+    ]);
 } catch (e) {
-    console.warn("Firebase offline:", e);
+    console.warn("Database offline:", e);
 }
 
 // ============================================================================
@@ -887,7 +1337,7 @@ const Coop = {
 
     createRoom() {
         if (!db) {
-            document.getElementById('coop-toast').innerText = '⚠️ Помилка підключення до Firebase';
+            document.getElementById('coop-toast').innerText = '⚠️ Помилка підключення до бази даних';
             return;
         }
         const code = Math.floor(1000 + Math.random() * 9000).toString();
@@ -1251,7 +1701,7 @@ const UI = {
         }
 
         status.innerText = 'ЗАВАНТАЖЕННЯ РЕЙТИНГУ...';
-        // Читаємо гілку без orderByChild щоб уникнути помилок індексації Firebase Rules
+        // Читаємо всю гілку рейтингу й сортуємо на пристрої
         db.ref('neon_strike_v3/leaderboard').once('value').then(snap => {
             const arr = [];
             snap.forEach(c => {
