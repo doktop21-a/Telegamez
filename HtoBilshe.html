@@ -61,6 +61,9 @@
 
     <script>
         // ⚙️ НАЛАШТУВАННЯ FIREBASE:
+        // 📁 Усі кімнати гри зберігаються в папці HtoBilshe/ у Firebase
+        const ROOMS_PATH = 'HtoBilshe/';
+
         const FIREBASE_CONFIG = {
             apiKey: "AIzaSyDJqPE_fhKesMuu37eIGw83C0SeATN1JJA",
             authDomain: "htobilshegame.firebaseapp.com",
@@ -530,7 +533,7 @@
             }
 
             const code = Math.floor(1000 + Math.random() * 9000).toString();
-            const roomRef = db.ref('rooms/' + code);
+            const roomRef = db.ref(ROOMS_PATH + code);
 
             const initialData = {
                 code: code,
@@ -573,7 +576,7 @@
             const name = getPlayerName();
             if (!name) return;
 
-            const roomRef = db.ref('rooms/' + code);
+            const roomRef = db.ref(ROOMS_PATH + code);
             try {
                 const snapshot = await roomRef.once('value');
                 if (!snapshot.exists()) {
@@ -607,7 +610,7 @@
             }
             currentRoomCode = code;
             lastRevealedDrawId = null;
-            currentRoomRef = db.ref('rooms/' + code);
+            currentRoomRef = db.ref(ROOMS_PATH + code);
 
             currentRoomRef.on('value', (snapshot) => {
                 if (!snapshot.exists()) {
