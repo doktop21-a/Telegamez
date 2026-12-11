@@ -1011,13 +1011,25 @@
             if (!currentRoomCode) return;
             const gameUrl = `https://t.me/AppsBySTIGLY_BOT/game1?startapp=${currentRoomCode}`;
             const shareText = `🎲 Залітай у гру «Хто ближче?»! Кімната: ${currentRoomCode}`;
-            // url= ОБОВ'ЯЗКОВИЙ: з порожнім url Telegram мовчки ігнорує посилання
             const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(gameUrl)}&text=${encodeURIComponent(shareText)}`;
 
             try {
-                // У Telegram відкриває стандартне вікно вибору чату
                 if (tg && tg.openTelegramLink) {
+                    // Стежимо, чи Telegram справді відкрив вибір чату (гра тоді втрачає фокус)
+                    let opened = false;
+                    const mark = () => { opened = true; };
+                    if (tg.onEvent) tg.onEvent('deactivated', mark);
+                    window.addEventListener('blur', mark);
+                    document.addEventListener('visibilitychange', mark);
+
                     tg.openTelegramLink(shareUrl);
+
+                    setTimeout(() => {
+                        if (tg.offEvent) tg.offEvent('deactivated', mark);
+                        window.removeEventListener('blur', mark);
+                        document.removeEventListener('visibilitychange', mark);
+                        if (!opened) shareFallback(gameUrl, shareText, shareUrl);
+                    }, 1500);
                     return;
                 }
                 if (navigator.share) {
@@ -1029,8 +1041,30 @@
                 if (!w) copyInvite(gameUrl, shareText);
             } catch (e) {
                 console.error('shareRoom:', e);
-                copyInvite(gameUrl, shareText);
+                shareFallback(gameUrl, shareText, shareUrl);
             }
+        }
+
+        // Якщо вікно вибору чату не відкрилось (буває на Android)
+        function shareFallback(gameUrl, shareText, shareUrl) {
+            if (tg && tg.showPopup) {
+                try {
+                    tg.showPopup({
+                        title: 'Запросити в чат',
+                        message: 'Вибір чату не відкрився. Спробувати інакше?',
+                        buttons: [
+                            { id: 'browser', type: 'default', text: 'Вибрати чат' },
+                            { id: 'copy', type: 'default', text: 'Скопіювати' },
+                            { type: 'cancel' }
+                        ]
+                    }, (id) => {
+                        if (id === 'browser') tg.openLink(shareUrl);
+                        else if (id === 'copy') copyInvite(gameUrl, shareText);
+                    });
+                    return;
+                } catch (e) { console.error('showPopup:', e); }
+            }
+            copyInvite(gameUrl, shareText);
         }
 
         // Запасний варіант: копіюємо текст запрошення з посиланням
@@ -1038,12 +1072,21 @@
             const full = `${shareText}\n${gameUrl}`;
             const done = () => {
                 const msg = 'Запрошення скопійовано — встав його в чат!';
-                if (tg && tg.initData && tg.showAlert) tg.showAlert(msg); else alert(msg);
+                if (tg && tg.showAlert) { try { tg.showAlert(msg); return; } catch (e) {} }
+                alert(msg);
+            };
+            const legacy = () => {
+                const ta = document.createElement('textarea');
+                ta.value = full; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+                ta.remove();
+                if (ok) done(); else prompt('Скопіюй запрошення:', full);
             };
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(full).then(done).catch(() => prompt('Скопіюй запрошення:', full));
+                navigator.clipboard.writeText(full).then(done).catch(legacy);
             } else {
-                prompt('Скопіюй запрошення:', full);
+                legacy();
             }
         }
 
