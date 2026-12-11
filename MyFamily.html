@@ -100,9 +100,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pocketbase@0.29.0/dist/pocketbase.umd.js"></script>
   <style>
     :root {
       /* Дизайн 2.0 (Figma Make): кремовий, теракота, шавлія */
@@ -2346,7 +2344,7 @@
 
   <script>
     // Версія застосунку: показується на сплеш-заставці (і в профілі)
-    const APP_VERSION = "2.2.1";
+    const APP_VERSION = "3.0";
     // Посилання на Telegram-канал для кнопки «Канал» у верхній панелі
     const TG_CHANNEL_URL = "https://t.me/+OnS0IFJlmXMyYjU6";
     // Посилання для «Підтримати автора» / «Співпраця» (порожні — ще не налаштовано)
@@ -2624,7 +2622,7 @@
       ["створив(ла) сімейний простір «", "created the family space «", "utworzył(a) rodzinną przestrzeń «"],
       ["Сьогодні,", "Today,", "Dziś,"],
       ["Сімейний простір створено!", "Family space created!", "Rodzinna przestrzeń utworzona!"],
-      ["Не вдалося створити кімнату в Firebase", "Couldn't create the room in Firebase", "Nie udało się utworzyć pokoju w Firebase"],
+      ["Не вдалося створити кімнату в базі", "Couldn't create the room in the database", "Nie udało się utworzyć pokoju w bazie"],
       ["Введіть код кімнати партнера", "Enter your partner's room code", "Wpisz kod pokoju partnera"],
       ["Кімнату з таким кодом не знайдено", "No room found with this code", "Nie znaleziono pokoju z takim kodem"],
       ["Це ім'я належить власнику сім'ї. Оберіть інше ім'я", "This name belongs to the family owner. Choose another name", "To imię należy do właściciela rodziny. Wybierz inne imię"],
@@ -2636,7 +2634,7 @@
       ["Вийти з поточного сімейного простору на цьому пристрої?", "Leave the current family space on this device?", "Wyjść z obecnej rodzinnej przestrzeni na tym urządzeniu?"],
       ["Кімнату не знайдено або видалено", "Room not found or deleted", "Pokój nie został znaleziony lub został usunięty"],
       ["Вас видалено з цього сімейного простору", "You were removed from this family space", "Zostałeś usunięty z tej rodzinnej przestrzeni"],
-      ["Помилка збереження в Firebase", "Error saving to Firebase", "Błąd zapisu w Firebase"],
+      ["Помилка збереження в базі", "Error saving to the database", "Błąd zapisu w bazie"],
       ["Сьогодні!", "Today!", "Dziś!"],
       ["Завтра", "Tomorrow", "Jutro"],
       ["день", "day", "dzień"],
@@ -3746,48 +3744,771 @@
       }
     }
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyDJqPE_fhKesMuu37eIGw83C0SeATN1JJA",
-      authDomain: "htobilshegame.firebaseapp.com",
-      databaseURL: "https://htobilshegame-default-rtdb.europe-west1.firebasedatabase.app",
-      projectId: "htobilshegame",
-      storageBucket: "htobilshegame.firebasestorage.app",
-      messagingSenderId: "974267595254",
-      appId: "1:974267595254:web:21ad5c467ad5a16b736fd7"
-    };
+    // ===== База даних: PocketBase на власному сервері (замість Firebase) =====
+    // Дані сім'ї лежать у таблицях (кімнати, учасники, списки, витрати, купони, стрічка, події, фото).
+    // Нижче — невеликий шар сумісності: решта застосунку працює як раніше через db.ref(шлях),
+    // а цей шар перетворює шляхи на записи в таблицях і назад.
+    // Адмінка бази в браузері: PB_URL + "/_/"
+    const PB_URL = (() => {
+      try {
+        const q = new URLSearchParams(window.location.search).get("pb");
+        if (q && /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(q)) { localStorage.setItem("mf_pb_url", q); return q; }
+        const saved = localStorage.getItem("mf_pb_url");
+        if (saved && /^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(saved)) return saved;
+      } catch (_) {}
+      return "https://api.stiglyapps.com.ua";
+    })();
+    const pb = (typeof PocketBase !== "undefined") ? new PocketBase(PB_URL) : null;
+    if (pb) pb.autoCancellation(false);
 
-    let db = null;
-    try {
-      if (!firebase.apps.length) {
-        firebase.initializeApp(firebaseConfig);
-      }
-      db = firebase.database();
-    } catch (e) {
-      console.error("Firebase init error:", e);
+    const MF_ROOT = "MyFamilyApp/";
+    // Які поля елементів мають окремі колонки (решта — у колонці extra)
+    const MF_COLS = {
+      members: { text: ["name", "avatar", "role"], json: ["tgId", "joinedAt"] },
+      lists: { text: ["name", "type", "createdBy", "closedById"], json: ["closed", "totalAmount", "hasReceipt", "receiptCreatedAt", "receiptExpired", "items"] },
+      transactions: { text: ["type", "title", "category", "by", "byId", "date"], json: ["amount", "listId"] },
+      coupons: { text: ["emoji", "title", "desc", "fromId", "fromName", "toId", "toName", "bg"], json: ["used", "usedAt", "seenUsedBySender"] },
+      feed: { text: ["icon", "bg", "author", "authorId", "text", "time"], json: [] },
+      events: { text: ["title", "desc", "date", "time", "byId", "byName"], json: ["hasPhoto", "createdAt"] }
+    };
+    const MF_ROOM_ARRAYS = { shoppingLists: "lists", transactions: "transactions", coupons: "coupons", feed: "feed" };
+    const MF_ROOM_COLS = { text: ["code", "title", "ownerId"], json: ["ownerTgId", "createdAt"] };
+    const MF_PHOTO_COLLS = { receipts: "receipts", itemPhotos: "itemphotos", eventPhotos: "eventphotos" };
+
+    function mfFilter(field, value) {
+      return pb.filter(`${field} = {:v}`, { v: value });
+    }
+    function mfClone(x) {
+      return x === undefined ? undefined : JSON.parse(JSON.stringify(x));
+    }
+    function mfIsObj(x) {
+      return x !== null && typeof x === "object" && !Array.isArray(x);
+    }
+    function mfCanon(x) {
+      return JSON.stringify(x === undefined ? null : x, (_, v) => {
+        if (Array.isArray(v) && v.length === 0) return null;
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          const keys = Object.keys(v).filter(k => v[k] !== null && v[k] !== undefined).sort();
+          if (!keys.length) return null;
+          const o = {};
+          keys.forEach(k => { o[k] = v[k]; });
+          return o;
+        }
+        return v;
+      });
+    }
+    // Firebase перетворював об'єкти з ключами 0..n на масиви і навпаки — приймаємо обидва
+    function mfAsArray(x) {
+      if (Array.isArray(x)) return x.filter(v => v !== null && v !== undefined);
+      if (mfIsObj(x)) return Object.keys(x).sort((a, b) => Number(a) - Number(b)).map(k => x[k]).filter(v => v !== null && v !== undefined);
+      return [];
     }
 
-    // ===== Безшумний анонімний вхід (для правил безпеки бази) =====
-    // Кожен пристрій отримує анонімний uid. Доступ до сім'ї: запис MyFamilyApp/roomAuth/{КОД}/{uid}.
-    // Якщо анонімний вхід ще не ввімкнено в консолі Firebase — застосунок просто працює як раніше.
+    // Елемент застосунку → поля запису
+    function mfElToRec(coll, el) {
+      const cfg = MF_COLS[coll];
+      const rec = {};
+      const extra = {};
+      Object.keys(el || {}).forEach(k => {
+        const v = el[k];
+        if (v === undefined || v === null) return;
+        if (k === "id") {
+          if (coll !== "members") rec.eid = v;
+          return;
+        }
+        if (cfg.text.includes(k) && typeof v === "string") rec[k] = v;
+        else if (cfg.json.includes(k)) rec[k] = v;
+        else extra[k] = v;
+      });
+      cfg.text.forEach(k => { if (!(k in rec)) rec[k] = ""; });
+      cfg.json.forEach(k => { if (!(k in rec)) rec[k] = null; });
+      if (coll !== "members" && !("eid" in rec)) rec.eid = null;
+      rec.extra = Object.keys(extra).length ? extra : null;
+      return rec;
+    }
+    // Запис → елемент застосунку
+    function mfRecToEl(coll, r) {
+      const cfg = MF_COLS[coll];
+      const el = {};
+      if (coll === "members") el.id = r.mid;
+      else if (r.eid !== null && r.eid !== undefined && r.eid !== "") el.id = r.eid;
+      cfg.text.forEach(k => { if (typeof r[k] === "string" && r[k] !== "") el[k] = r[k]; });
+      cfg.json.forEach(k => { if (r[k] !== null && r[k] !== undefined) el[k] = r[k]; });
+      if (mfIsObj(r.extra)) Object.assign(el, r.extra);
+      return el;
+    }
+
+    // Послідовні записи в межах одного шляху (як транзакції Firebase на цьому пристрої)
+    const mfLocks = {};
+    function mfLocked(key, fn) {
+      const prev = mfLocks[key] || Promise.resolve();
+      const next = prev.catch(() => {}).then(fn);
+      mfLocks[key] = next.catch(() => {});
+      return next;
+    }
+
+    // Повтор, якщо запис щойно змінив інший пристрій (сервер відповідає 409)
+    async function mfRetryConflicts(fn) {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await fn();
+        } catch (e) {
+          if (!e || e.status !== 409 || attempt >= 6) throw e;
+          await new Promise(r => setTimeout(r, 80 + Math.random() * 250 * (attempt + 1)));
+        }
+      }
+    }
+
+    async function mfFullList(coll, filter, sort) {
+      const opts = { filter };
+      if (sort) opts.sort = sort;
+      return pb.collection(coll).getFullList(Object.assign({ batch: 500 }, opts));
+    }
+    async function mfFirst(coll, filter) {
+      const res = await pb.collection(coll).getList(1, 1, { filter, skipTotal: true });
+      return res.items[0] || null;
+    }
+
+    // ----- Кімната: збирання з таблиць і запис різниці -----
+    async function mfLoadRoom(key) {
+      const [rooms, members, lists, transactions, coupons, feed] = await Promise.all([
+        mfFullList("rooms", mfFilter("key", key)),
+        mfFullList("members", mfFilter("room", key)),
+        mfFullList("lists", mfFilter("room", key), "pos,created"),
+        mfFullList("transactions", mfFilter("room", key), "pos,created"),
+        mfFullList("coupons", mfFilter("room", key), "pos,created"),
+        mfFullList("feed", mfFilter("room", key), "pos,created")
+      ]);
+      const toMap = (arr) => new Map(arr.map(r => [r.id, r]));
+      return {
+        room: rooms[0] || null,
+        members: toMap(members),
+        lists: toMap(lists),
+        transactions: toMap(transactions),
+        coupons: toMap(coupons),
+        feed: toMap(feed)
+      };
+    }
+
+    function mfSortedRecs(map) {
+      return Array.from(map.values()).sort((a, b) => (Number(a.pos) - Number(b.pos)) || String(a.created).localeCompare(String(b.created)));
+    }
+
+    function mfAssembleRoom(st) {
+      if (!st.room && !st.members.size) return null;
+      const r = st.room || {};
+      const val = Object.assign({}, mfIsObj(r.extra) ? r.extra : {});
+      MF_ROOM_COLS.text.forEach(k => { if (typeof r[k] === "string" && r[k] !== "") val[k] = r[k]; });
+      MF_ROOM_COLS.json.forEach(k => { if (r[k] !== null && r[k] !== undefined) val[k] = r[k]; });
+      const members = {};
+      st.members.forEach(m => { members[m.mid] = mfRecToEl("members", m); });
+      if (Object.keys(members).length) val.members = members;
+      Object.keys(MF_ROOM_ARRAYS).forEach(prop => {
+        const arr = mfSortedRecs(st[MF_ROOM_ARRAYS[prop]]).map(rec => mfRecToEl(MF_ROOM_ARRAYS[prop], rec));
+        if (arr.length) val[prop] = arr;
+      });
+      return val;
+    }
+
+    // Порядок елементів масиву зберігається в колонці pos (дробові числа між сусідами)
+    function mfPlanPositions(desired, curById) {
+      const n = desired.length;
+      const pos = new Array(n).fill(null);
+      let last = -Infinity;
+      let monotonic = true;
+      desired.forEach((el, i) => {
+        const rec = curById.get(String(el.id));
+        if (rec) {
+          const p = Number(rec.pos) || 0;
+          if (p <= last) monotonic = false;
+          last = p;
+          pos[i] = p;
+        }
+      });
+      if (!monotonic) return desired.map((_, i) => i * 10);
+      let i = 0;
+      while (i < n) {
+        if (pos[i] !== null) { i++; continue; }
+        let j = i;
+        while (j < n && pos[j] === null) j++;
+        const before = i > 0 ? pos[i - 1] : null;
+        const after = j < n ? pos[j] : null;
+        const cnt = j - i;
+        for (let k = 0; k < cnt; k++) {
+          if (before === null && after === null) pos[i + k] = (i + k) * 10;
+          else if (before === null) pos[i + k] = after - (cnt - k) * 10;
+          else if (after === null) pos[i + k] = before + (k + 1) * 10;
+          else pos[i + k] = before + (after - before) * (k + 1) / (cnt + 1);
+        }
+        i = j;
+      }
+      return pos;
+    }
+
+    function mfSyncArrayOps(coll, key, desiredRaw, curMap) {
+      const ops = [];
+      const desired = mfAsArray(desiredRaw).filter(mfIsObj);
+      const curById = new Map();
+      const dupes = [];
+      mfSortedRecs(curMap).forEach(rec => {
+        const k = String(rec.eid);
+        if (curById.has(k)) dupes.push(rec); else curById.set(k, rec);
+      });
+      const seen = new Set();
+      const uniq = desired.filter(el => {
+        const k = String(el.id);
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      const positions = mfPlanPositions(uniq, curById);
+      uniq.forEach((el, i) => {
+        const rec = curById.get(String(el.id));
+        const data = mfElToRec(coll, el);
+        data.pos = positions[i];
+        if (!rec) {
+          data.room = key;
+          ops.push(() => pb.collection(coll).create(data));
+        } else {
+          const same = mfCanon(mfRecToEl(coll, rec)) === mfCanon(mfRecToEl(coll, data)) && Number(rec.pos) === Number(data.pos);
+          data.ver = -((Number(rec.ver) || 0) + 1);
+          if (!same) ops.push(() => pb.collection(coll).update(rec.id, data));
+        }
+      });
+      curById.forEach((rec, k) => {
+        if (!seen.has(k)) ops.push(() => pb.collection(coll).delete(rec.id));
+      });
+      dupes.forEach(rec => ops.push(() => pb.collection(coll).delete(rec.id)));
+      return ops;
+    }
+
+    function mfSyncMembersOps(key, desiredObj, curMap) {
+      const ops = [];
+      const desired = mfIsObj(desiredObj) ? desiredObj : {};
+      const byMid = new Map();
+      curMap.forEach(rec => byMid.set(rec.mid, rec));
+      Object.keys(desired).forEach(mid => {
+        const el = desired[mid];
+        if (!mfIsObj(el)) return;
+        const data = mfElToRec("members", el);
+        const rec = byMid.get(mid);
+        if (!rec) {
+          data.room = key;
+          data.mid = mid;
+          ops.push(() => pb.collection("members").create(data));
+        } else if (mfCanon(mfRecToEl("members", rec)) !== mfCanon(mfRecToEl("members", Object.assign({ mid }, data)))) {
+          data.ver = -((Number(rec.ver) || 0) + 1);
+          ops.push(() => pb.collection("members").update(rec.id, data));
+        }
+      });
+      byMid.forEach((rec, mid) => {
+        if (!mfIsObj(desired[mid])) ops.push(() => pb.collection("members").delete(rec.id));
+      });
+      return ops;
+    }
+
+    async function mfRunOps(ops) {
+      // невеликими порціями, щоб не впертися в ліміти сервера
+      for (let i = 0; i < ops.length; i += 8) {
+        await Promise.all(ops.slice(i, i + 8).map(f => f()));
+      }
+    }
+
+    async function mfWriteRoom(key, value, st) {
+      if (value === null || value === undefined) {
+        throw new Error("Room delete is not supported");
+      }
+      const roomData = {};
+      const extra = {};
+      Object.keys(value).forEach(k => {
+        const v = value[k];
+        if (v === undefined || v === null) return;
+        if (k === "members" || MF_ROOM_ARRAYS[k] || k === "pinnedEventId") return;
+        if (MF_ROOM_COLS.text.includes(k) && typeof v === "string") roomData[k] = v;
+        else if (MF_ROOM_COLS.json.includes(k)) roomData[k] = v;
+        else extra[k] = v;
+      });
+      MF_ROOM_COLS.text.forEach(k => { if (!(k in roomData)) roomData[k] = ""; });
+      MF_ROOM_COLS.json.forEach(k => { if (!(k in roomData)) roomData[k] = null; });
+      roomData.extra = Object.keys(extra).length ? extra : null;
+      if (!st.room) {
+        st.room = await pb.collection("rooms").create(Object.assign({ key }, roomData));
+      } else {
+        const cur = {};
+        MF_ROOM_COLS.text.concat(MF_ROOM_COLS.json, ["extra"]).forEach(k => { cur[k] = st.room[k]; });
+        if (mfCanon(cur) !== mfCanon(roomData)) {
+          roomData.ver = -((Number(st.room.ver) || 0) + 1);
+          await pb.collection("rooms").update(st.room.id, roomData);
+        }
+      }
+      let ops = mfSyncMembersOps(key, value.members, st.members);
+      Object.keys(MF_ROOM_ARRAYS).forEach(prop => {
+        ops = ops.concat(mfSyncArrayOps(MF_ROOM_ARRAYS[prop], key, value[prop], st[MF_ROOM_ARRAYS[prop]]));
+      });
+      await mfRunOps(ops);
+    }
+
+    // ----- Фото: dataURL ↔ файл у записі -----
+    async function mfDataUrlToBlob(dataUrl) {
+      const res = await fetch(dataUrl);
+      return res.blob();
+    }
+    async function mfSetPhoto(coll, key, ref, value) {
+      const rec = await mfFirst(coll, pb.filter("room = {:r} && ref = {:f}", { r: key, f: String(ref) }));
+      if (value === null || value === undefined) {
+        if (rec) await pb.collection(coll).delete(rec.id);
+        return;
+      }
+      const blob = await mfDataUrlToBlob(String(value));
+      const ext = /png/.test(blob.type) ? "png" : /webp/.test(blob.type) ? "webp" : "jpg";
+      const fd = new FormData();
+      fd.append("photo", blob, `${coll}_${ref}.${ext}`);
+      if (rec) {
+        await pb.collection(coll).update(rec.id, fd);
+      } else {
+        fd.append("room", key);
+        fd.append("ref", String(ref));
+        await pb.collection(coll).create(fd);
+      }
+    }
+    async function mfGetPhoto(coll, key, ref) {
+      const rec = await mfFirst(coll, pb.filter("room = {:r} && ref = {:f}", { r: key, f: String(ref) }));
+      if (!rec || !rec.photo) return null;
+      return pb.files.getURL(rec, rec.photo);
+    }
+
+    // ----- Події -----
+    async function mfLoadEvents(key) {
+      const [evs, rooms] = await Promise.all([
+        mfFullList("events", mfFilter("room", key), "pos,created"),
+        mfFullList("rooms", mfFilter("key", key))
+      ]);
+      return { events: new Map(evs.map(r => [r.id, r])), room: rooms[0] || null };
+    }
+    function mfAssembleEvents(st) {
+      const items = {};
+      st.events.forEach(rec => {
+        const el = mfRecToEl("events", rec);
+        if (el.id !== undefined) items[String(el.id)] = el;
+      });
+      const out = {};
+      if (Object.keys(items).length) out.items = items;
+      if (st.room && st.room.pinnedEventId !== null && st.room.pinnedEventId !== undefined && st.room.pinnedEventId !== "") out.pinnedId = st.room.pinnedEventId;
+      return Object.keys(out).length ? out : null;
+    }
+
+    // ----- Підписи власника -----
+    async function mfLoadNotes(key) {
+      const recs = await mfFullList("ownernotes", mfFilter("room", key));
+      return { notes: new Map(recs.map(r => [r.id, r])) };
+    }
+    function mfAssembleNotes(st) {
+      const out = {};
+      st.notes.forEach(r => { if (r.label) out[r.mid] = r.label; });
+      return Object.keys(out).length ? out : null;
+    }
+    async function mfSetNote(key, mid, label) {
+      const rec = await mfFirst("ownernotes", pb.filter("room = {:r} && mid = {:m}", { r: key, m: mid }));
+      if (!label) {
+        if (rec) await pb.collection("ownernotes").delete(rec.id);
+      } else if (rec) {
+        if (rec.label !== label) await pb.collection("ownernotes").update(rec.id, { label });
+      } else {
+        await pb.collection("ownernotes").create({ room: key, mid, label });
+      }
+    }
+
+    // ----- Популярні товари -----
+    async function mfPopularRec(name) {
+      return mfFirst("popular", mfFilter("name", name));
+    }
+    function mfPopularVal(rec) {
+      if (!rec) return null;
+      const v = {};
+      if (rec.n) v.n = rec.n;
+      if (rec.c) v.c = rec.c;
+      if (mfIsObj(rec.r) && Object.keys(rec.r).length) v.r = rec.r;
+      return Object.keys(v).length ? v : null;
+    }
+    async function mfSetPopular(name, value) {
+      const rec = await mfPopularRec(name);
+      const v = mfIsObj(value) ? value : {};
+      const data = { n: typeof v.n === "string" ? v.n : "", c: Number(v.c) || 0, r: mfIsObj(v.r) ? v.r : null };
+      if (rec) await pb.collection("popular").update(rec.id, data);
+      else await pb.collection("popular").create(Object.assign({ name }, data));
+    }
+
+    // ----- Розбір шляху -----
+    function mfParse(path) {
+      let p = String(path || "");
+      if (p.indexOf(MF_ROOT) === 0) p = p.slice(MF_ROOT.length);
+      else if (p === "MyFamilyApp") p = "";
+      return p.split("/").filter(s => s !== "");
+    }
+    function mfDig(obj, parts) {
+      let cur = obj;
+      for (const k of parts) {
+        if (cur === null || cur === undefined) return null;
+        cur = cur[k];
+      }
+      return cur === undefined ? null : cur;
+    }
+    function mfPut(obj, parts, value) {
+      const root = mfIsObj(obj) ? obj : {};
+      let cur = root;
+      parts.forEach((k, i) => {
+        if (i === parts.length - 1) {
+          if (value === null || value === undefined) delete cur[k];
+          else cur[k] = value;
+        } else {
+          if (!mfIsObj(cur[k])) cur[k] = {};
+          cur = cur[k];
+        }
+      });
+      return root;
+    }
+
+    async function mfGet(path) {
+      const s = mfParse(path);
+      const [top, a, b] = s;
+      if (top === "rooms" && a) {
+        const st = await mfLoadRoom(a);
+        const val = mfAssembleRoom(st);
+        return mfDig(val, s.slice(2));
+      }
+      if (top === "roomKeys" && a) {
+        const rec = await mfFirst("roomkeys", mfFilter("code", a));
+        return rec ? rec.key : null;
+      }
+      if (top === "ownerNotes" && a) {
+        const val = mfAssembleNotes(await mfLoadNotes(a));
+        return mfDig(val, s.slice(2));
+      }
+      if (top === "events" && a) {
+        const val = mfAssembleEvents(await mfLoadEvents(a));
+        return mfDig(val, s.slice(2));
+      }
+      if (top === "receipts" && a && b === "itemPhotos" && s[3]) return mfGetPhoto("itemphotos", a, s[3]);
+      if (top === "receipts" && a && b) return mfGetPhoto("receipts", a, b);
+      if (top === "eventPhotos" && a && b) return mfGetPhoto("eventphotos", a, b);
+      if (top === "popularItems" && a) return mfDig(mfPopularVal(await mfPopularRec(a)), s.slice(2));
+      throw new Error("Unsupported read: " + path);
+    }
+
+    async function mfSet(path, value) {
+      const s = mfParse(path);
+      const [top, a, b] = s;
+      value = value === undefined ? null : mfClone(value);
+      if (top === "rooms" && a) {
+        return mfLocked("room:" + a, () => mfRetryConflicts(async () => {
+          const st = await mfLoadRoom(a);
+          const val = s.length > 2 ? mfPut(mfAssembleRoom(st) || {}, s.slice(2), mfClone(value)) : mfClone(value);
+          await mfWriteRoom(a, val, st);
+        }));
+      }
+      if (top === "roomKeys" && a) {
+        if (value === null) throw new Error("roomKeys delete is not supported");
+        const rec = await mfFirst("roomkeys", mfFilter("code", a));
+        if (rec) {
+          if (rec.key !== value) throw new Error("Room code already taken");
+          return;
+        }
+        await pb.collection("roomkeys").create({ code: a, key: String(value) });
+        return;
+      }
+      if (top === "roomAuth" && a) {
+        const uid = (pb.authStore.record && pb.authStore.record.id) || b;
+        const v = mfIsObj(value) ? value : {};
+        const rec = await mfFirst("roomauth", pb.filter("room = {:r} && device = {:d}", { r: a, d: uid }));
+        const data = { memberId: v.memberId || "", at: Number(v.at) || Date.now() };
+        if (rec) {
+          if ((data.memberId || !rec.memberId) && rec.memberId !== data.memberId) await pb.collection("roomauth").update(rec.id, data);
+        } else {
+          await pb.collection("roomauth").create(Object.assign({ room: a, device: uid }, data));
+        }
+        return;
+      }
+      if (top === "ownerNotes" && a) {
+        if (b) return mfSetNote(a, b, typeof value === "string" ? value : "");
+        const st = await mfLoadNotes(a);
+        const want = mfIsObj(value) ? value : {};
+        const ops = [];
+        st.notes.forEach(r => { if (!want[r.mid]) ops.push(() => pb.collection("ownernotes").delete(r.id)); });
+        Object.keys(want).forEach(mid => ops.push(() => mfSetNote(a, mid, String(want[mid] || ""))));
+        await mfRunOps(ops);
+        return;
+      }
+      if (top === "events" && a) {
+        if (b === "pinnedId") {
+          const room = await mfFirst("rooms", mfFilter("key", a));
+          if (room) await pb.collection("rooms").update(room.id, { pinnedEventId: value });
+          return;
+        }
+        if (b === "items" && s[3]) {
+          const id = s[3];
+          return mfLocked("event:" + a + ":" + id, async () => {
+            const recs = await mfFullList("events", pb.filter("room = {:r}", { r: a }));
+            const rec = recs.find(r => String(r.eid) === String(id));
+            if (value === null) {
+              if (rec) await pb.collection("events").delete(rec.id);
+              return;
+            }
+            const el = s.length > 4 ? mfPut(rec ? mfRecToEl("events", rec) : {}, s.slice(4), value) : value;
+            const data = mfElToRec("events", el);
+            if (data.eid === null) data.eid = isNaN(Number(id)) ? id : Number(id);
+            if (rec) await pb.collection("events").update(rec.id, data);
+            else {
+              data.pos = -Date.now();
+              data.room = a;
+              await pb.collection("events").create(data);
+            }
+          });
+        }
+      }
+      if (top === "receipts" && a && b === "itemPhotos" && s[3]) return mfSetPhoto("itemphotos", a, s[3], value);
+      if (top === "receipts" && a && b) return mfSetPhoto("receipts", a, b, value);
+      if (top === "eventPhotos" && a && b) return mfSetPhoto("eventphotos", a, b, value);
+      if (top === "popularItems" && a) {
+        return mfLocked("pop:" + a, async () => {
+          const cur = mfPopularVal(await mfPopularRec(a)) || {};
+          const next = s.length > 2 ? mfPut(cur, s.slice(2), value) : (value || {});
+          await mfSetPopular(a, next);
+        });
+      }
+      throw new Error("Unsupported write: " + path);
+    }
+
+    async function mfPush(path, value) {
+      const s = mfParse(path);
+      if (s[0] === "notifications" && s.length === 1) {
+        const v = mfIsObj(value) ? value : {};
+        await pb.collection("notifications").create({
+          targetTgId: Number(v.targetTgId) || 0,
+          text: String(v.text || ""),
+          roomCode: String(v.roomCode || ""),
+          roomKey: String(v.roomKey || ""),
+          createdAt: Number(v.createdAt) || Date.now()
+        });
+        return;
+      }
+      throw new Error("Unsupported push: " + path);
+    }
+
+    // ----- Живі підписки (замість .on("value")) -----
+    const mfWatchers = new Set();
+    function mfRealtimeSub(coll, filter, onEvent) {
+      return pb.collection(coll).subscribe("*", onEvent, { filter });
+    }
+    function mfWatch(path, cb) {
+      const s = mfParse(path);
+      const [top, a] = s;
+      let kind = null;
+      if (top === "rooms" && a && s.length === 2) kind = "room";
+      else if (top === "events" && a && s.length === 2) kind = "events";
+      else if (top === "ownerNotes" && a && s.length === 2) kind = "notes";
+      if (!kind) throw new Error("Unsupported watch: " + path);
+
+      const w = { path, cb, kind, key: a, st: null, unsubs: [], stopped: false, lastCanon: undefined, timer: null, loading: false, retry: 0 };
+      const assemble = () => kind === "room" ? mfAssembleRoom(w.st) : kind === "events" ? mfAssembleEvents(w.st) : mfAssembleNotes(w.st);
+      const emit = (force) => {
+        if (w.stopped || !w.st) return;
+        const val = assemble();
+        const c = mfCanon(val);
+        if (!force && c === w.lastCanon) return;
+        w.lastCanon = c;
+        try { cb(mfSnap(val)); } catch (e) { console.error(e); }
+      };
+      const schedule = () => {
+        clearTimeout(w.timer);
+        w.timer = setTimeout(() => emit(false), 60);
+      };
+      const apply = (mapName) => (e) => {
+        if (!w.st || w.stopped) return;
+        if (mapName === "room") {
+          w.st.room = e.action === "delete" ? null : e.record;
+        } else {
+          if (e.action === "delete") w.st[mapName].delete(e.record.id);
+          else w.st[mapName].set(e.record.id, e.record);
+        }
+        schedule();
+      };
+      w.reload = async () => {
+        if (w.stopped || w.loading) return;
+        w.loading = true;
+        try {
+          w.st = kind === "room" ? await mfLoadRoom(a) : kind === "events" ? await mfLoadEvents(a) : await mfLoadNotes(a);
+          w.retry = 0;
+          emit(false);
+        } catch (e) {
+          console.warn("Load failed:", path, e && e.message);
+          w.retry++;
+          if (!w.stopped) setTimeout(() => w.reload(), Math.min(30000, 1500 * w.retry));
+        } finally {
+          w.loading = false;
+        }
+      };
+      (async () => {
+        const subs = [];
+        const roomF = mfFilter("room", a);
+        const keyF = mfFilter("key", a);
+        if (kind === "room") {
+          subs.push(["rooms", keyF, "room"], ["members", roomF, "members"]);
+          Object.values(MF_ROOM_ARRAYS).forEach(c => subs.push([c, roomF, c]));
+        } else if (kind === "events") {
+          subs.push(["events", roomF, "events"], ["rooms", keyF, "room"]);
+        } else {
+          subs.push(["ownernotes", roomF, "notes"]);
+        }
+        for (const [coll, f, mapName] of subs) {
+          try {
+            const un = await mfRealtimeSub(coll, f, apply(mapName));
+            if (w.stopped) un(); else w.unsubs.push(un);
+          } catch (e) {
+            console.warn("Realtime subscribe failed:", coll, e && e.message);
+          }
+        }
+        await w.reload();
+      })();
+      mfWatchers.add(w);
+      return () => {
+        w.stopped = true;
+        clearTimeout(w.timer);
+        mfWatchers.delete(w);
+        w.unsubs.forEach(un => { try { un(); } catch (_) {} });
+      };
+    }
+    // Після перепідключення (сон телефона, зміна мережі) — перечитати все, що пропустили
+    let mfConnectedOnce = false;
+    let mfHiddenAt = 0;
+    function mfReloadAll() {
+      mfWatchers.forEach(w => w.reload && w.reload());
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { mfHiddenAt = Date.now(); return; }
+      if (mfHiddenAt && Date.now() - mfHiddenAt > 20000) mfReloadAll();
+    });
+
+    function mfSnap(val) {
+      const v = val === undefined ? null : val;
+      return {
+        val: () => mfClone(v),
+        exists: () => v !== null && v !== undefined
+      };
+    }
+
+    // Об'єкт, сумісний з потрібною частиною API Firebase Realtime Database
+    function mfRef(path) {
+      const subs = [];
+      const ref = {
+        path,
+        child: (sub) => mfRef(`${path}/${sub}`),
+        once: async () => mfSnap(await mfGet(path)),
+        set: (v) => mfSet(path, v),
+        remove: () => mfSet(path, null),
+        push: (v) => mfPush(path, v),
+        transaction: async (fn) => {
+          const s = mfParse(path);
+          if (s[0] === "rooms" && s[1] && s.length === 2) {
+            const key = s[1];
+            return mfLocked("room:" + key, () => mfRetryConflicts(async () => {
+              const st = await mfLoadRoom(key);
+              const cur = mfAssembleRoom(st);
+              const next = fn(mfClone(cur));
+              if (next === undefined) return { committed: false, snapshot: mfSnap(cur) };
+              await mfWriteRoom(key, mfClone(next), st);
+              return { committed: true, snapshot: mfSnap(next) };
+            }));
+          }
+          const lockKey = s[0] === "rooms" ? "room:" + s[1] : s[0] === "popularItems" ? "pop:" + s[1] : "tx:" + path;
+          return mfLocked(lockKey + ":tx", async () => {
+            const cur = await mfGet(path);
+            const next = fn(mfClone(cur));
+            if (next === undefined) return { committed: false, snapshot: mfSnap(cur) };
+            await mfSet(path, next);
+            return { committed: true, snapshot: mfSnap(next) };
+          });
+        },
+        on: (evt, cb) => {
+          if (evt !== "value") throw new Error("Only 'value' is supported");
+          subs.push(mfWatch(path, cb));
+          return cb;
+        },
+        off: () => { subs.splice(0).forEach(un => un()); },
+        orderByChild: (field) => ({
+          limitToLast: (n) => ({
+            once: async () => {
+              const s = mfParse(path);
+              if (s[0] !== "popularItems" || field !== "c") throw new Error("Unsupported query: " + path);
+              const res = await pb.collection("popular").getList(1, n, { sort: "-c", skipTotal: true });
+              const out = {};
+              res.items.forEach(r => { const v = mfPopularVal(r); if (v) out[r.name] = v; });
+              return mfSnap(Object.keys(out).length ? out : null);
+            }
+          })
+        })
+      };
+      return ref;
+    }
+
+    let db = pb ? { ref: (path) => mfRef(path) } : null;
+    if (!pb) console.error("PocketBase SDK is not loaded");
+
+    // ===== Безшумний вхід пристрою (для правил безпеки бази) =====
+    // Кожен пристрій отримує анонімний обліковий запис у таблиці devices (замість анонімного входу Firebase).
+    // Доступ до сім'ї: запис у таблиці roomauth (кімната + пристрій).
+    const PB_DEVICE_KEY = "mf_pb_device";
     let authUid = null;
+    function mfRandom(n) {
+      const a = new Uint8Array(n);
+      (window.crypto || window.msCrypto).getRandomValues(a);
+      return Array.from(a, x => x.toString(16).padStart(2, "0")).join("");
+    }
+    async function mfSignInDevice() {
+      if (pb.authStore.isValid && pb.authStore.record && pb.authStore.record.collectionName === "devices") {
+        authUid = pb.authStore.record.id;
+        pb.collection("devices").authRefresh().catch((e) => {
+          if (e && (e.status === 401 || e.status === 404)) pb.authStore.clear();
+        });
+        return;
+      }
+      let creds = null;
+      try { creds = JSON.parse(localStorage.getItem(PB_DEVICE_KEY) || "null"); } catch (_) {}
+      if (creds && creds.email && creds.password) {
+        try {
+          await pb.collection("devices").authWithPassword(creds.email, creds.password);
+          authUid = pb.authStore.record.id;
+          return;
+        } catch (e) {
+          if (!e || (e.status !== 400 && e.status !== 404)) throw e;
+        }
+      }
+      const email = `d${mfRandom(8)}@device.mf`;
+      const password = mfRandom(16);
+      await pb.collection("devices").create({ email, password, passwordConfirm: password });
+      try { localStorage.setItem(PB_DEVICE_KEY, JSON.stringify({ email, password })); } catch (_) {}
+      await pb.collection("devices").authWithPassword(email, password);
+      authUid = pb.authStore.record.id;
+    }
     const authReady = new Promise((resolve) => {
       let done = false;
       const finish = () => { if (!done) { done = true; resolve(authUid); } };
-      setTimeout(finish, 6000);
-      try {
-        if (!firebase.auth) { finish(); return; }
-        const auth = firebase.auth();
-        auth.onAuthStateChanged((user) => {
-          if (user) { authUid = user.uid; finish(); }
-        });
-        auth.signInAnonymously().catch((e) => {
-          console.warn("Anonymous auth unavailable:", e && e.code);
-          finish();
-        });
-      } catch (e) {
-        console.warn("Auth init error:", e);
+      setTimeout(finish, 8000);
+      if (!pb) { finish(); return; }
+      (async () => {
+        for (let attempt = 0; attempt < 3 && !authUid; attempt++) {
+          try { await mfSignInDevice(); } catch (e) {
+            console.warn("Device sign-in failed:", e && e.message);
+            await new Promise(r => setTimeout(r, 1000 * (attempt + 1)));
+          }
+        }
         finish();
-      }
+        if (authUid) {
+          pb.realtime.subscribe("PB_CONNECT", () => {
+            if (mfConnectedOnce) mfReloadAll();
+            mfConnectedOnce = true;
+          }).catch(() => {});
+        }
+      })();
     });
 
     // ===== Ключ кімнати в базі =====
@@ -4248,7 +4969,7 @@
         showToast("Сімейний простір створено!");
       } catch (err) {
         console.error(err);
-        showToast("Не вдалося створити кімнату в Firebase");
+        showToast("Не вдалося створити кімнату в базі");
       }
     }
 
@@ -4608,7 +5329,7 @@
         });
       } catch (e) {
         console.error("Sync error:", e);
-        showToast("Помилка збереження в Firebase");
+        showToast("Помилка збереження в базі");
       }
     }
 
