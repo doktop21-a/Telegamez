@@ -845,6 +845,9 @@
 
                     renderFinalResultsAndScale(data, playersArr, isHost);
 
+                    // 📺 Реклама після раунду (з паузою, щоб усі побачили переможця)
+                    setTimeout(maybeShowRoundAd, 4000);
+
                     if (typeof confetti === 'function') {
                         confetti({
                             particleCount: 90,
@@ -1022,6 +1025,98 @@
             } else {
                 window.location.href = shareUrl;
             }
+        }
+
+        // ===== 📺 Реклама AdsGram після раунду (лише всередині Telegram) =====
+        const ADSGRAM_BLOCK_ID = '64516';          // той самий блок, що в MyFamily
+        const AD_MIN_INTERVAL_MS = 3 * 60 * 1000;  // не частіше ніж раз на 3 хвилини
+        const AD_LAST_KEY = 'htb_last_ad_ts';
+        let adsgramSdkPromise = null;
+        let adsgramController = null;
+        let adShowing = false;
+        let lastAdTsMemory = 0;
+
+        function insideTelegramApp() {
+            return !!(tg && tg.initData);
+        }
+
+        function getLastAdTs() {
+            try { return Number(localStorage.getItem(AD_LAST_KEY)) || lastAdTsMemory; } catch (e) { return lastAdTsMemory; }
+        }
+        function setLastAdTs(ts) {
+            lastAdTsMemory = ts;
+            try { localStorage.setItem(AD_LAST_KEY, String(ts)); } catch (e) {}
+        }
+
+        // AdsGram при помилках сам показує англомовні вікна — ховаємо їх, гравцеві вони не потрібні
+        let adsgramAlertsMuted = false;
+        function muteAdsgramAlerts() {
+            if (adsgramAlertsMuted) return;
+            adsgramAlertsMuted = true;
+            const isAdsgramMsg = (x) => {
+                const t = typeof x === 'string' ? x : (x ? `${x.title || ''} ${x.message || ''}` : '');
+                return /adsgram/i.test(t);
+            };
+            const origAlert = window.alert ? window.alert.bind(window) : null;
+            window.alert = function (msg) {
+                if (isAdsgramMsg(msg)) { console.warn('AdsGram:', msg); return; }
+                return origAlert ? origAlert(msg) : undefined;
+            };
+            if (tg) {
+                ['showPopup', 'showAlert'].forEach(fn => {
+                    if (typeof tg[fn] !== 'function') return;
+                    const orig = tg[fn].bind(tg);
+                    tg[fn] = function (params, cb) {
+                        if (isAdsgramMsg(params)) {
+                            console.warn('AdsGram:', JSON.stringify(params));
+                            if (typeof cb === 'function') { try { cb(); } catch (e) {} }
+                            return;
+                        }
+                        return orig(params, cb);
+                    };
+                });
+            }
+        }
+
+        function loadAdsgramSdk() {
+            if (window.Adsgram) return Promise.resolve();
+            if (adsgramSdkPromise) return adsgramSdkPromise;
+            adsgramSdkPromise = new Promise((resolve, reject) => {
+                const sc = document.createElement('script');
+                sc.src = 'https://sad.adsgram.ai/js/sad.min.js';
+                sc.async = true;
+                sc.onload = () => (window.Adsgram ? resolve() : reject(new Error('no Adsgram')));
+                sc.onerror = () => { adsgramSdkPromise = null; reject(new Error('load failed')); };
+                document.head.appendChild(sc);
+            });
+            return adsgramSdkPromise;
+        }
+
+        async function maybeShowRoundAd() {
+            if (!insideTelegramApp() || !ADSGRAM_BLOCK_ID || adShowing) return;
+            if (Date.now() - getLastAdTs() < AD_MIN_INTERVAL_MS) return;
+            adShowing = true;
+            try {
+                muteAdsgramAlerts();
+                await loadAdsgramSdk();
+                if (!adsgramController) {
+                    adsgramController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
+                    ['onBannerNotFound', 'onNonStopShow', 'onTooLongSession', 'onError'].forEach(ev => {
+                        try { adsgramController.addEventListener(ev, () => {}); } catch (e) {}
+                    });
+                }
+                setLastAdTs(Date.now());
+                await adsgramController.show();
+            } catch (e) {
+                console.warn('AdsGram show:', e); // реклами немає або її пропустили — гра йде далі
+            } finally {
+                adShowing = false;
+            }
+        }
+
+        // Завантажуємо SDK заздалегідь, щоб після раунду реклама відкрилась швидше
+        if (insideTelegramApp()) {
+            window.addEventListener('load', () => { loadAdsgramSdk().catch(() => {}); });
         }
 
         function escapeHtml(str) {
