@@ -1003,19 +1003,47 @@
             }
         }
 
-        // 📤 Відправка запрошення без великого прев'ю-банера
+        // 📤 Відправка запрошення в чат Telegram
         function shareRoom() {
             if (!currentRoomCode) return;
-           const gameUrl = `https://t.me/AppsBySTIGLY_BOT/game1?startapp=${currentRoomCode}`;
-            const shareText = `🎲 Залітай у гру «Хто ближче?»! Кімната: ${currentRoomCode}
-${gameUrl}`;
-            if (tg && tg.openTelegramLink) {
-                const url = `https://t.me/share/url?url=&text=${encodeURIComponent(shareText)}`;
-                tg.openTelegramLink(url);
-            } else if (navigator.share) {
-                navigator.share({ title: 'Хто ближче?', text: shareText });
+            const gameUrl = `https://t.me/AppsBySTIGLY_BOT/game1?startapp=${currentRoomCode}`;
+            const shareText = `🎲 Залітай у гру «Хто ближче?»! Кімната: ${currentRoomCode}`;
+            // url= ОБОВ'ЯЗКОВИЙ: з порожнім url Telegram мовчки ігнорує посилання
+            const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(gameUrl)}&text=${encodeURIComponent(shareText)}`;
+
+            // Скрипт telegram-web-app.js створює Telegram.WebApp навіть у звичайному браузері,
+            // тому перевіряємо, що ми справді всередині Telegram (initData не порожній)
+            const insideTelegram = !!(tg && tg.initData && tg.openTelegramLink);
+
+            try {
+                if (insideTelegram) {
+                    tg.openTelegramLink(shareUrl);
+                    return;
+                }
+                if (navigator.share) {
+                    navigator.share({ title: 'Хто ближче?', text: shareText, url: gameUrl })
+                        .catch(err => { if (err && err.name !== 'AbortError') copyInvite(gameUrl, shareText); });
+                    return;
+                }
+                const w = window.open(shareUrl, '_blank');
+                if (!w) copyInvite(gameUrl, shareText);
+            } catch (e) {
+                console.error('shareRoom:', e);
+                copyInvite(gameUrl, shareText);
+            }
+        }
+
+        // Запасний варіант: копіюємо текст запрошення з посиланням
+        function copyInvite(gameUrl, shareText) {
+            const full = `${shareText}\n${gameUrl}`;
+            const done = () => {
+                const msg = 'Запрошення скопійовано — встав його в чат!';
+                if (tg && tg.initData && tg.showAlert) tg.showAlert(msg); else alert(msg);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(full).then(done).catch(() => prompt('Скопіюй запрошення:', full));
             } else {
-                copyRoomCode();
+                prompt('Скопіюй запрошення:', full);
             }
         }
 
