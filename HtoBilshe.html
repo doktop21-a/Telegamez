@@ -50,6 +50,11 @@
             mask-composite: exclude;
             pointer-events: none;
         }
+        .results-locked {
+            filter: blur(9px);
+            pointer-events: none;
+            user-select: none;
+        }
         input::-webkit-outer-spin-button,
         input::-webkit-inner-spin-button {
             -webkit-appearance: none;
@@ -233,6 +238,8 @@
                     </div>
                 </div>
 
+                <!-- Результати (розмиті, поки гравець не гляне рекламу) -->
+                <div id="resultsLockWrap" class="relative space-y-5">
                 <!-- Шкала близькості до цілі -->
                 <div id="scaleContainer" class="bg-slate-900/75 border border-slate-800 rounded-2xl p-4 transition-opacity duration-500 opacity-30">
                     <div class="flex items-center justify-between text-xs text-slate-400 mb-2">
@@ -270,6 +277,16 @@
                         <span>Турнірна таблиця (від найближчого):</span>
                     </h3>
                     <div id="leaderboardList" class="space-y-2.5"></div>
+                </div>
+
+                    <!-- Оверлей з кнопкою реклами -->
+                    <div id="resultsLockOverlay" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center text-center px-6 gap-3">
+                        <div class="text-white font-extrabold text-lg drop-shadow">🔒 Хто ж переміг?</div>
+                        <button id="unlockResultsBtn" onclick="unlockResultsWithAd()" class="px-6 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-900 font-extrabold text-sm transition shadow-xl">
+                            📺 Глянь рекламу, щоб побачити результат
+                        </button>
+                        <div id="unlockResultsHint" class="text-[11px] text-slate-300 min-h-[1em]"></div>
+                    </div>
                 </div>
             </div>
 
@@ -800,6 +817,7 @@
 
             scaleContainer.classList.add('opacity-30');
             leaderboardContainer.classList.add('opacity-30');
+            setResultsLocked(false);
             postActions.classList.add('hidden');
             document.getElementById('leaderboardList').innerHTML = '<div class="text-center text-xs text-slate-400 py-6">Визначаємо переможців...</div>';
             document.getElementById('scaleTrackInner').innerHTML = '';
@@ -845,8 +863,8 @@
 
                     renderFinalResultsAndScale(data, playersArr, isHost);
 
-                    // 📺 Реклама після раунду (з паузою, щоб усі побачили переможця)
-                    setTimeout(maybeShowRoundAd, 4000);
+                    // 🔒 Результат розмитий, поки гравець не гляне рекламу
+                    lockResultsIfNeeded();
 
                     if (typeof confetti === 'function') {
                         confetti({
@@ -1027,25 +1045,14 @@
             }
         }
 
-        // ===== 📺 Реклама AdsGram після раунду (лише всередині Telegram) =====
+        // ===== 📺 Реклама AdsGram (лише всередині Telegram) =====
         const ADSGRAM_BLOCK_ID = '64516';          // той самий блок, що в MyFamily
-        const AD_MIN_INTERVAL_MS = 3 * 60 * 1000;  // не частіше ніж раз на 3 хвилини
-        const AD_LAST_KEY = 'htb_last_ad_ts';
         let adsgramSdkPromise = null;
         let adsgramController = null;
         let adShowing = false;
-        let lastAdTsMemory = 0;
 
         function insideTelegramApp() {
             return !!(tg && tg.initData);
-        }
-
-        function getLastAdTs() {
-            try { return Number(localStorage.getItem(AD_LAST_KEY)) || lastAdTsMemory; } catch (e) { return lastAdTsMemory; }
-        }
-        function setLastAdTs(ts) {
-            lastAdTsMemory = ts;
-            try { localStorage.setItem(AD_LAST_KEY, String(ts)); } catch (e) {}
         }
 
         // AdsGram при помилках сам показує англомовні вікна — ховаємо їх, гравцеві вони не потрібні
@@ -1092,10 +1099,42 @@
             return adsgramSdkPromise;
         }
 
-        async function maybeShowRoundAd() {
-            if (!insideTelegramApp() || !ADSGRAM_BLOCK_ID || adShowing) return;
-            if (Date.now() - getLastAdTs() < AD_MIN_INTERVAL_MS) return;
+        // ===== 🔒 Результат за перегляд реклами (кожен гравець відкриває для себе) =====
+        const unlockedDraws = new Set();
+
+        function setResultsLocked(locked) {
+            ['scaleContainer', 'leaderboardContainer'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.toggle('results-locked', locked);
+            });
+            const overlay = document.getElementById('resultsLockOverlay');
+            if (overlay) overlay.classList.toggle('hidden', !locked);
+            if (!locked) {
+                const hint = document.getElementById('unlockResultsHint');
+                if (hint) hint.textContent = '';
+            }
+        }
+
+        function lockResultsIfNeeded() {
+            // Поза Telegram реклами AdsGram немає — показуємо результат одразу
+            if (!insideTelegramApp() || !ADSGRAM_BLOCK_ID) return;
+            if (unlockedDraws.has(lastRevealedDrawId)) return;
+            setResultsLocked(true);
+            loadAdsgramSdk().catch(() => {});
+        }
+
+        function revealResults() {
+            if (lastRevealedDrawId) unlockedDraws.add(lastRevealedDrawId);
+            setResultsLocked(false);
+        }
+
+        async function unlockResultsWithAd() {
+            if (adShowing) return;
+            const btn = document.getElementById('unlockResultsBtn');
+            const hint = document.getElementById('unlockResultsHint');
             adShowing = true;
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Завантажуємо рекламу...'; }
+            if (hint) hint.textContent = '';
             try {
                 muteAdsgramAlerts();
                 await loadAdsgramSdk();
@@ -1105,18 +1144,25 @@
                         try { adsgramController.addEventListener(ev, () => {}); } catch (e) {}
                     });
                 }
-                setLastAdTs(Date.now());
-                await adsgramController.show();
+                const result = await adsgramController.show();
+                if (result && result.done === false) {
+                    if (hint) hint.textContent = 'Додивись рекламу до кінця, щоб побачити результат 🙏';
+                } else {
+                    revealResults();
+                }
             } catch (e) {
-                console.warn('AdsGram show:', e); // реклами немає або її пропустили — гра йде далі
+                console.warn('AdsGram show:', e);
+                if (e && e.error === false) {
+                    // Гравець закрив рекламу раніше — результат лишається прихованим
+                    if (hint) hint.textContent = 'Додивись рекламу до кінця, щоб побачити результат 🙏';
+                } else {
+                    // Реклами немає або сталася помилка — не тримаємо гравця, показуємо результат
+                    revealResults();
+                }
             } finally {
                 adShowing = false;
+                if (btn) { btn.disabled = false; btn.textContent = '📺 Глянь рекламу, щоб побачити результат'; }
             }
-        }
-
-        // Завантажуємо SDK заздалегідь, щоб після раунду реклама відкрилась швидше
-        if (insideTelegramApp()) {
-            window.addEventListener('load', () => { loadAdsgramSdk().catch(() => {}); });
         }
 
         function escapeHtml(str) {
