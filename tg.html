@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Перехід у Telegram — STIGLY APPS</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#08080A" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #08080A; color: #F3F3F5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; text-align: center; }
+    a { display: inline-block; margin-top: 14px; padding: 14px 24px; border-radius: 14px; background: linear-gradient(180deg, #FFFFFF, #D9D9DE);
+      color: #0B0B0D; font-weight: 650; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <div>Відкриваємо Telegram…</div>
+    <a id="open" href="https://t.me/AppsbySTIGLY">Відкрити</a>
+  </main>
+  <script>
+    // Кнопка меню бота відкриває цю сторінку, а вона одразу веде за посиланням t.me.
+    // Приймаємо лише шлях усередині t.me, щоб сторінка не могла вести на сторонні сайти.
+    const to = new URLSearchParams(location.search).get("to") || "";
+    const url = "https://t.me/" + (/^[+A-Za-z0-9_\/-]{3,80}$/.test(to) ? to : "AppsbySTIGLY");
+    const app = window.Telegram && Telegram.WebApp;
+    const inTelegram = Boolean(app && app.platform && app.platform !== "unknown");
+    const link = document.getElementById("open");
+    link.href = url;
+
+    function go() {
+      if (!inTelegram) { location.replace(url); return; }
+      app.openTelegramLink(url);
+      setTimeout(() => app.close(), 300);
+    }
+    link.addEventListener("click", (e) => { e.preventDefault(); go(); });
+    if (inTelegram) app.ready();
+    go();
+  </script>
+</body>
+</html>
