@@ -186,7 +186,8 @@
 			runningFromFileWarning.style.display = "block";
 		}
 		else {
-			EngineLoader.load("canvas", "DreamFish");
+			if (["stiglyapps.com.ua", "www.stiglyapps.com.ua", "doktop21-a.github.io", "localhost", "127.0.0.1"].indexOf(window.location.hostname.toLowerCase()) < 0) window.location.replace("https://stiglyapps.com.ua/dream-fish/");
+			else EngineLoader.load("canvas", "DreamFish");
 			runningFromFileWarning.parentNode.removeChild(runningFromFileWarning);
 		}
 	</script>
