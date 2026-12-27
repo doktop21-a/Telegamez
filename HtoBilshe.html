@@ -335,8 +335,14 @@
                 </div>
 
                 <div class="flex gap-2">
-                    <input type="number" id="myNumberInput" placeholder="Введи число..."
-                        class="flex-1 bg-slate-900/90 border border-slate-700 rounded-2xl px-4 py-3.5 text-center text-2xl font-black text-white focus:outline-none focus:border-indigo-500">
+                    <div class="relative flex-1 min-w-0">
+                        <input type="number" id="myNumberInput" placeholder="Введи число..." oninput="updateClearNumberBtn()"
+                            class="w-full bg-slate-900/90 border border-slate-700 rounded-2xl px-4 py-3.5 text-center text-2xl font-black text-white focus:outline-none focus:border-indigo-500">
+                        <button type="button" id="clearNumberBtn" onclick="cancelMyNumber()" aria-label="Скасувати число" title="Скасувати число"
+                            class="hidden absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl text-slate-400 hover:text-rose-300 text-xl font-bold transition">
+                            ✕
+                        </button>
+                    </div>
                     <button type="button" onclick="pickRandomMyNumber()" class="px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-2xl transition">
                         🎲
                     </button>
@@ -434,6 +440,9 @@
                         <div class="text-white font-extrabold text-lg drop-shadow">🔒 Хто ж переміг?</div>
                         <button id="unlockResultsBtn" onclick="unlockResultsWithAd()" class="px-6 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-900 font-extrabold text-sm transition shadow-xl">
                             📺 Глянь рекламу, щоб побачити результат
+                        </button>
+                        <button id="skipAdBtn" onclick="revealResults()" class="hidden px-6 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 active:scale-[0.98] text-white font-bold text-sm transition shadow-xl">
+                            Показати без реклами
                         </button>
                         <div id="unlockResultsHint" class="text-[11px] text-slate-300 min-h-[1em]"></div>
                     </div>
@@ -826,6 +835,8 @@
                     submitBtn.className = 'w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold text-base transition';
                 }
 
+                updateClearNumberBtn();
+
                 const listEl = document.getElementById('playersList');
                 listEl.innerHTML = '';
                 let readyCount = 0;
@@ -876,6 +887,7 @@
                 const drawId = `${data.targetNumber}_${data.drawTimestamp || ''}`;
                 if (lastRevealedDrawId !== drawId) {
                     lastRevealedDrawId = drawId;
+                    isRepeatRound = checkRepeatRound(data, drawId);
                     startDrumrollReveal(data, playersArr, isHost);
                 }
             }
@@ -888,6 +900,45 @@
             const max = roomDataCache.max;
             const rnd = Math.floor(Math.random() * (max - min + 1)) + min;
             document.getElementById('myNumberInput').value = rnd;
+            updateClearNumberBtn();
+        }
+
+        function isMyNumberConfirmed() {
+            const me = roomDataCache && roomDataCache.players && roomDataCache.players[myPlayerId];
+            return !!(me && me.ready);
+        }
+
+        // Хрестик видно, коли є що скасувати: введене або вже підтверджене число
+        function updateClearNumberBtn() {
+            const input = document.getElementById('myNumberInput');
+            // Для недописаного числа (наприклад «-») value порожнє, тому дивимось і на badInput
+            const show = input.value !== '' || input.validity.badInput || isMyNumberConfirmed();
+            document.getElementById('clearNumberBtn').classList.toggle('hidden', !show);
+            input.classList.toggle('px-4', !show);
+            input.classList.toggle('px-12', show);
+        }
+
+        // ✕ Скасувати число: очищає поле, а підтверджене число знімає і в кімнаті
+        async function cancelMyNumber() {
+            ensureAudio();
+            const input = document.getElementById('myNumberInput');
+            if (isMyNumberConfirmed() && currentRoomRef) {
+                const btn = document.getElementById('clearNumberBtn');
+                btn.disabled = true;
+                try {
+                    await currentRoomRef.child('players/' + myPlayerId).update({
+                        number: null,
+                        ready: false
+                    });
+                } catch (e) {
+                    showError('Не вдалося скасувати число.', true);
+                    return;
+                } finally {
+                    btn.disabled = false;
+                }
+            }
+            input.value = '';
+            updateClearNumberBtn();
         }
 
         async function submitMyNumber() {
@@ -1249,7 +1300,23 @@
         }
 
         // ===== 🔒 Результат за перегляд реклами (кожен гравець відкриває для себе) =====
+        // Обов'язкова лише в першому раунді гравця в кімнаті, у повторних її можна пропустити
         const unlockedDraws = new Set();
+        let isRepeatRound = false;
+
+        // Пам'ятаємо перший раунд у кімнаті (і після перезапуску гри), щоб упізнати повторний
+        function checkRepeatRound(data, drawId) {
+            const room = `${data.code}_${data.createdAt || ''}`;
+            let first = null;
+            try { first = JSON.parse(localStorage.getItem('hb_first_draw')); } catch (e) {}
+            if (first && first.room === room) return first.drawId !== drawId;
+            try { localStorage.setItem('hb_first_draw', JSON.stringify({ room, drawId })); } catch (e) {}
+            return false;
+        }
+
+        function unlockBtnLabel() {
+            return isRepeatRound ? '📺 Глянути рекламу' : '📺 Глянь рекламу, щоб побачити результат';
+        }
 
         function setResultsLocked(locked) {
             ['scaleContainer', 'leaderboardContainer'].forEach(id => {
@@ -1268,6 +1335,8 @@
             // Поза Telegram реклами AdsGram немає — показуємо результат одразу
             if (!insideTelegramApp() || !ADSGRAM_BLOCK_ID) return;
             if (unlockedDraws.has(lastRevealedDrawId)) return;
+            document.getElementById('skipAdBtn').classList.toggle('hidden', !isRepeatRound);
+            if (!adShowing) document.getElementById('unlockResultsBtn').textContent = unlockBtnLabel();
             setResultsLocked(true);
             loadAdsgramSdk().catch(() => {});
         }
@@ -1286,7 +1355,10 @@
             if (hint) hint.textContent = '';
             try {
                 muteAdsgramAlerts();
+                const drawId = lastRevealedDrawId;
                 await loadAdsgramSdk();
+                // Поки реклама вантажилась, гравець відкрив результат без неї
+                if (unlockedDraws.has(drawId)) return;
                 if (!adsgramController) {
                     adsgramController = window.Adsgram.init({ blockId: ADSGRAM_BLOCK_ID });
                     ['onBannerNotFound', 'onNonStopShow', 'onTooLongSession', 'onError'].forEach(ev => {
@@ -1294,14 +1366,14 @@
                     });
                 }
                 const result = await adsgramController.show();
-                if (result && result.done === false) {
+                if (result && result.done === false && !isRepeatRound) {
                     if (hint) hint.textContent = 'Додивись рекламу до кінця, щоб побачити результат 🙏';
                 } else {
                     revealResults();
                 }
             } catch (e) {
                 console.warn('AdsGram show:', e);
-                if (e && e.error === false) {
+                if (e && e.error === false && !isRepeatRound) {
                     // Гравець закрив рекламу раніше — результат лишається прихованим
                     if (hint) hint.textContent = 'Додивись рекламу до кінця, щоб побачити результат 🙏';
                 } else {
@@ -1310,7 +1382,7 @@
                 }
             } finally {
                 adShowing = false;
-                if (btn) { btn.disabled = false; btn.textContent = '📺 Глянь рекламу, щоб побачити результат'; }
+                if (btn) { btn.disabled = false; btn.textContent = unlockBtnLabel(); }
             }
         }
 
