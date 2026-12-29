@@ -2103,10 +2103,8 @@
               <button class="btn btn-primary btn-full" onclick="openAuthorModal('support')">💛 Підтримати автора</button>
               <button class="btn btn-soft btn-full" onclick="openAuthorModal('collab')">🤝 Співпраця</button>
             </div>
-            <div class="section-sub" style="margin-top:2px;">📺 Глянь рекламу — допоможи проєкту:</div>
-            <button class="btn btn-green btn-full" id="watchAdBtn" onclick="watchAdToSupport()">📺 Глянь рекламу в Telegram</button>
-            <button class="btn btn-soft btn-full" id="watchWebAdBtn" onclick="watchWebAd()">🌐 Глянь рекламу в додатку</button>
-            <div class="web-ad hidden" id="webAdOnDemand" style="margin-top:4px;"></div>
+            <div class="section-sub" id="watchAdLabel" style="margin-top:2px; display:none;">📺 Глянь рекламу — допоможи проєкту:</div>
+            <button class="btn btn-green btn-full" id="watchAdBtn" style="display:none;" onclick="watchAdToSupport()">📺 Глянь рекламу в Telegram</button>
           </div>
           <div class="section-sub" id="profileAppVersion" style="text-align:center; font-size:11px; margin-top:8px;"></div>
 
@@ -2507,7 +2505,6 @@
       ["🤝 Співпраця", "🤝 Cooperation", "🤝 Współpraca"],
       ["📺 Глянь рекламу — допоможи проєкту:", "📺 Watch an ad — help the project:", "📺 Obejrzyj reklamę — pomóż projektowi:"],
       ["📺 Глянь рекламу в Telegram", "📺 Watch an ad in Telegram", "📺 Obejrzyj reklamę w Telegramie"],
-      ["🌐 Глянь рекламу в додатку", "🌐 Watch an ad in the app", "🌐 Obejrzyj reklamę w aplikacji"],
       ["Керування сеансом", "Session", "Zarządzanie sesją"],
       ["Вийти з сімейного простору", "Leave the family space", "Wyjdź z rodzinnej przestrzeni"],
       ["Головна", "Home", "Główna"],
@@ -2598,12 +2595,7 @@
       ["(або «Додати на головний екран»).", "(or «Add to Home screen»).", "(lub «Dodaj do ekranu głównego»)."],
       ["Відкрийте цю сторінку на телефоні: iPhone — Safari → «Поділитися» → «На екран „Додому“»; Android — Chrome → ⋮ → «Встановити застосунок».", "Open this page on your phone: iPhone — Safari → «Share» → «Add to Home Screen»; Android — Chrome → ⋮ → «Install app».", "Otwórz tę stronę na telefonie: iPhone — Safari → «Udostępnij» → «Do ekranu początkowego»; Android — Chrome → ⋮ → «Zainstaluj aplikację»."],
       ["Реклама", "Ad", "Reklama"],
-      ["Цей тип реклами не працює в Telegram. Тут натисніть «Глянь рекламу в Telegram» 📺", "This type of ad doesn't work in Telegram. Here, tap «Watch an ad in Telegram» 📺", "Ten typ reklamy nie działa w Telegramie. Tutaj stuknij «Obejrzyj reklamę w Telegramie» 📺"],
-      ["Реклама в додатку скоро з'явиться. Дякуємо, що хочете допомогти! 💛", "In-app ads are coming soon. Thanks for wanting to help! 💛", "Reklama w aplikacji wkrótce się pojawi. Dziękujemy, że chcesz pomóc! 💛"],
-      ["Реклама · дякуємо за підтримку 💛", "Ad · thanks for your support 💛", "Reklama · dziękujemy za wsparcie 💛"],
       ["Реклама поки недоступна. Дякуємо, що хочете допомогти! 💛", "Ads aren't available yet. Thanks for wanting to help! 💛", "Reklama jest na razie niedostępna. Dziękujemy, że chcesz pomóc! 💛"],
-      ["Зараз реклами немає. Спробуйте пізніше — дякуємо! 💛", "No ads right now. Try again later — thank you! 💛", "Teraz nie ma reklam. Spróbuj później — dziękujemy! 💛"],
-      ["Цей тип реклами працює лише в Telegram. Тут натисніть «Глянь рекламу в додатку» 🌐", "This type of ad only works in Telegram. Here, tap «Watch an ad in the app» 🌐", "Ten typ reklamy działa tylko w Telegramie. Tutaj stuknij «Obejrzyj reklamę w aplikacji» 🌐"],
       ["Реклама скоро з'явиться 🙏", "Ads are coming soon 🙏", "Reklama wkrótce się pojawi 🙏"],
       ["Завантажуємо рекламу...", "Loading the ad...", "Ładujemy reklamę..."],
       ["Дякуємо за підтримку! 💛", "Thanks for your support! 💛", "Dziękujemy za wsparcie! 💛"],
@@ -3467,43 +3459,11 @@
         try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.warn("AdSense:", e && e.message); }
       }).catch(() => { box.classList.add("hidden"); });
     }
-    // Кнопка «Глянь рекламу в додатку»: показує рекламний блок прямо на сторінці
-    // (AdSense забороняє рекламу у спливаючих вікнах і не має «рекламу за винагороду» для сайтів).
-    function watchWebAd() {
-      if (isInsideTelegram()) {
-        showToast("Цей тип реклами не працює в Telegram. Тут натисніть «Глянь рекламу в Telegram» 📺");
-        return;
-      }
-      if (!ADSENSE_SLOT) {
-        showToast("Реклама в додатку скоро з'явиться. Дякуємо, що хочете допомогти! 💛");
-        return;
-      }
-      const box = document.getElementById("webAdOnDemand");
-      if (!box) return;
-      box.classList.remove("hidden");
-      if (box.dataset.filled !== "1") {
-        box.dataset.filled = "1";
-        box.innerHTML = `<div class="web-ad-label">Реклама · дякуємо за підтримку 💛</div><ins class="adsbygoogle" data-ad-client="${ADSENSE_CLIENT}" data-ad-slot="${ADSENSE_SLOT}" data-ad-format="rectangle" data-full-width-responsive="true"></ins>`;
-        loadAdsenseScript().then(() => {
-          try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) { console.warn("AdSense:", e && e.message); }
-        }).catch(() => {
-          box.classList.add("hidden");
-          box.dataset.filled = "";
-          showToast("Реклама поки недоступна. Дякуємо, що хочете допомогти! 💛");
-        });
-      }
-      setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
-      setTimeout(() => {
-        const ins = box.querySelector("ins.adsbygoogle");
-        if (ins && ins.getAttribute("data-ad-status") === "unfilled") {
-          showToast("Зараз реклами немає. Спробуйте пізніше — дякуємо! 💛");
-        }
-      }, 4000);
-    }
-
     function initWebAds() {
       const ids = ["webAdHub"];
       if (isInsideTelegram()) {
+        // Прохання переглянути рекламу — лише в Telegram (AdsGram): правила AdSense забороняють таке на сайті
+        ["watchAdLabel", "watchAdBtn"].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ""; });
         return; // у Telegram — лише AdsGram
       }
       if (!ADSENSE_SLOT) return;
@@ -3577,10 +3537,7 @@
 
     async function watchAdToSupport() {
       if (adShowing) return;
-      if (!isInsideTelegram()) {
-        showToast("Цей тип реклами працює лише в Telegram. Тут натисніть «Глянь рекламу в додатку» 🌐");
-        return;
-      }
+      if (!isInsideTelegram()) return;
       if (!ADSGRAM_BLOCK_ID) {
         showToast("Реклама скоро з'явиться 🙏");
         return;
