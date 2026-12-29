@@ -11,6 +11,12 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>html,body{background:#144a6b;overscroll-behavior:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}</style>
+<script>
+// added to the home screen: tablets in landscape, phones in portrait (a browser tab just follows the device)
+try {
+	screen.orientation.lock(Math.min(screen.width, screen.height) >= 600 ? "landscape" : "portrait").catch(function () {});
+} catch (e) {}
+</script>
 
 	<meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
