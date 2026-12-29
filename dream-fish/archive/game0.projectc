@@ -1,6 +1,6 @@
 [project]
 title = Dream Fish
-version = 0.9.2
+version = 0.9.5
 publisher = 
 developer = 
 write_log = 0
@@ -20,7 +20,7 @@ samples = 0
 fullscreen = 0
 display_profiles = /builtins/render/default.display_profilesc
 dynamic_orientation = 0
-update_frequency = 60
+update_frequency = 0
 swap_interval = 1
 vsync = 1
 variable_dt = 0
@@ -115,7 +115,7 @@ game_binding = /input/game.input_bindingc
 use_accelerometer = 0
 
 [sprite]
-max_count = 1024
+max_count = 1536
 subpixels = 1
 
 [model]
