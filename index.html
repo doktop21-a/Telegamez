@@ -4,28 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Help Service: ремонт Manitou і JCB</title>
-<meta name="claude:search" content="Сайт-візитка Help Service: ремонт, обслуговування та продаж запчастин для телескопічних навантажувачів Manitou і JCB. Відвідувач бачить послуги, вузли машини крупним планом і контакти. Зелено-білий дизайн з анімованими навантажувачами. Business card website, landing page.">
+<meta name="claude:search" content="Сайт Help Service: ремонт, обслуговування та запчастини для телескопічних навантажувачів Manitou і JCB. Під час прокручування навантажувач проходить шлях від несправності до роботи в полі. Є каталог запчастин із розділами, фільтрами, пошуком і списком для запиту. Спокійні зелені тони. Landing page, parts catalogue.">
 <meta name="description" content="Ремонт, обслуговування та продаж запчастин для телескопічних навантажувачів Manitou і JCB.">
-<meta name="theme-color" content="#63d800">
+<meta name="theme-color" content="#22382b">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/jost-cyrillic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script>document.documentElement.classList.add('js')</script>
+<script>if(!matchMedia('(prefers-reduced-motion:reduce)').matches)document.documentElement.classList.add('motion')</script>
 </head>
 <body>
 <header>
-  <a class="brand" href="#top" aria-label="Help Service, на початок"><img src="img/logo.svg" alt="" width="52" height="52"><b>Help Service</b></a>
-  <nav aria-label="Розділи"><a href="#services">Послуги</a><a href="#field">Техніка</a><a href="#parts">Вузли</a><a href="#contacts">Контакти</a></nav>
-  <a class="btn small" href="tel:+380669595656">Зателефонувати</a>
+  <a class="brand" href="#top" aria-label="Help Service, на головну"><img src="img/logo.svg" alt="" width="48" height="48"><b>Help Service</b></a>
+  <nav aria-label="Розділи"><a href="#services">Послуги</a><a href="#journey">Як ми працюємо</a><a href="#contacts">Контакти</a></nav>
+  <a class="btn small" href="#katalog">Каталог запчастин</a>
+  <!-- Стріла, що висувається разом із прокручуванням -->
+  <div class="reach" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
 </header>
 
-<main id="top">
-<section class="hero">
-  <div class="panel" aria-hidden="true"><i></i></div>
+<main id="home">
+<section class="hero" id="top">
+  <div class="panel" aria-hidden="true"></div>
   <div class="copy">
     <h1><span><em>Ремонт</em></span> <span><em>навантажувачів</em></span> <span><em>Manitou і JCB</em></span></h1>
     <p>Help Service ремонтує й обслуговує телескопічні навантажувачі та продає запчастини до них.</p>
-    <div class="cta"><a class="btn" href="tel:+380669595656">+380 66 959 56 56</a><a class="link" href="#services">Що ми робимо</a></div>
+    <div class="cta"><a class="btn" href="#katalog">Каталог запчастин</a><a class="link" href="tel:+380669595656">+380 66 959 56 56</a></div>
   </div>
   <div class="machine manitou" role="img" aria-label="Червоний телескопічний навантажувач Manitou з піднятою стрілою">
     <img class="boom" src="img/manitou-boom.webp" alt="" width="1100" height="1431">
@@ -34,53 +36,46 @@
 </section>
 
 <section class="services" id="services">
-  <h2>Три послуги для вашої машини</h2>
   <article>
-    <h3>Ремонт</h3>
-    <p>Коли машина зламалася або працює не так, як має: шукаємо причину й повертаємо навантажувач у роботу.</p>
-    <figure><img src="img/part-hoses.webp" alt="Гідравлічні рукави біля основи жовтої стріли" loading="lazy" width="602" height="370"></figure>
+    <div><h2>Ремонт</h2>
+    <p>Коли машина зламалася або працює не так, як має: шукаємо причину й повертаємо навантажувач у роботу.</p></div>
+    <figure><img src="img/parts/hoses.webp" alt="Гідравлічні рукави біля основи жовтої стріли" loading="lazy" width="800" height="600"></figure>
   </article>
   <article>
-    <h3>Обслуговування</h3>
-    <p>Планова перевірка й догляд, щоб дрібна несправність не зупинила роботу посеред сезону.</p>
-    <figure><img src="img/part-cab.webp" alt="Кабіна навантажувача Manitou" loading="lazy" width="856" height="441"></figure>
+    <div><h2>Обслуговування</h2>
+    <p>Планова перевірка й догляд, щоб дрібна несправність не зупинила роботу посеред сезону.</p></div>
+    <figure><img src="img/parts/cab.webp" alt="Кабіна навантажувача Manitou" loading="lazy" width="800" height="600"></figure>
   </article>
   <article>
-    <h3>Продаж запчастин</h3>
-    <p>Деталі для Manitou і JCB. Назвіть модель машини й вузол, який потребує заміни.</p>
-    <figure><img src="img/part-sections.webp" alt="Висувні секції стріли JCB крупним планом" loading="lazy" width="447" height="420"></figure>
+    <div><h2>Продаж запчастин</h2>
+    <p>Деталі для Manitou і JCB. Оберіть потрібне в каталозі й надішліть нам список.</p>
+    <a class="link" href="#katalog">Відкрити каталог</a></div>
+    <figure><img src="img/parts/sections.webp" alt="Висувні секції стріли JCB" loading="lazy" width="800" height="600"></figure>
   </article>
 </section>
 
-<section class="field" id="field">
+<section class="journey" id="journey">
   <div class="stage">
-    <img class="sky" src="img/field.webp" alt="Поле після жнив із великим тюком сіна" loading="lazy" width="2000" height="1250">
-    <div class="fieldcopy">
-      <h2>Техніка, на якій тримається робота</h2>
-      <p>Телескопічний навантажувач піднімає тюки, піддони й матеріали там, де звичайний не дістане: у полі, на складі, на будівництві.</p>
+    <img class="sky" src="img/field.webp" alt="" loading="lazy" width="2000" height="1250">
+    <div class="machine jcb" role="img" aria-label="Жовтий навантажувач JCB: від несправності до роботи в полі">
+      <img class="boom" src="img/jcb-boom.webp" alt="" width="1300" height="1175">
+      <img src="img/jcb-body.webp" alt="" width="1300" height="1175">
     </div>
-    <div class="machine jcb" role="img" aria-label="Жовтий телескопічний навантажувач JCB піднімає стрілу">
-      <img class="boom" src="img/jcb-boom.webp" alt="" loading="lazy" width="1300" height="1175">
-      <img src="img/jcb-body.webp" alt="" loading="lazy" width="1300" height="1175">
-    </div>
+    <svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" pathLength="1"/></svg>
+    <div class="picks" aria-hidden="true"><img src="img/parts/bearing.webp" alt="" width="800" height="600"><img src="img/parts/caliper.webp" alt="" width="800" height="600"><img src="img/parts/oil-filter.webp" alt="" width="800" height="600"></div>
+    <ol class="steps">
+      <li><h2>Машина стала</h2><p>Ви телефонуєте й розповідаєте, що сталося та яка у вас модель.</p></li>
+      <li><h2>Шукаємо причину</h2><p>Оглядаємо вузли й з’ясовуємо, що саме вийшло з ладу.</p></li>
+      <li><h2>Підбираємо деталь</h2><p>Знаходимо запчастину, яка підходить саме до вашої машини.</p></li>
+      <li><h2>Ремонтуємо</h2><p>Ставимо деталь і перевіряємо, як рухається стріла.</p></li>
+      <li><h2>Знову в роботі</h2><p>Навантажувач повертається до тюків, піддонів і матеріалів.</p></li>
+    </ol>
   </div>
 </section>
 
-<section class="parts" id="parts">
-  <div class="head">
-    <h2>Навантажувач зблизька</h2>
-    <div class="arrows"><button id="prev" type="button" aria-label="Попередні кадри">←</button><button id="next" type="button" aria-label="Наступні кадри">→</button></div>
-  </div>
-  <ul id="reel" tabindex="0" aria-label="Вузли навантажувача">
-    <li><div><img src="img/part-cylinder.webp" alt="Гідроциліндр під стрілою Manitou" loading="lazy" width="528" height="483"></div><h3>Гідроциліндр</h3><p>Піднімає й опускає стрілу.</p></li>
-    <li class="wide"><div><img src="img/part-forks.webp" alt="Вила на жовтій стрілі" loading="lazy" width="839" height="565"></div><h3>Вила</h3><p>Заходять під піддон і тримають вантаж.</p></li>
-    <li><div><img src="img/part-wheel-jcb.webp" alt="Колесо JCB з глибоким протектором" loading="lazy" width="546" height="611"></div><h3>Шини</h3><p>Глибокий протектор чіпляється за м’який ґрунт.</p></li>
-    <li class="wide"><div><img src="img/part-carriage.webp" alt="Чорна каретка на кінці стріли Manitou" loading="lazy" width="807" height="638"></div><h3>Каретка</h3><p>Тримає навісне обладнання й змінює його нахил.</p></li>
-    <li><div><img src="img/part-sections.webp" alt="Секції телескопічної стріли" loading="lazy" width="447" height="420"></div><h3>Секції стріли</h3><p>Висуваються одна з одної й додають вильоту.</p></li>
-    <li class="wide"><div><img src="img/part-hoses.webp" alt="Рукави гідравліки на стрілі" loading="lazy" width="602" height="370"></div><h3>Рукави гідравліки</h3><p>Подають оливу під тиском до циліндрів.</p></li>
-    <li><div><img src="img/part-wheel-manitou.webp" alt="Переднє колесо Manitou" loading="lazy" width="602" height="584"></div><h3>Маточина й диск</h3><p>Несуть вагу машини разом із вантажем.</p></li>
-    <li><div><img src="img/part-light.webp" alt="Фари навантажувача Manitou" loading="lazy" width="455" height="310"></div><h3>Світло</h3><p>Дає працювати рано-вранці та ввечері.</p></li>
-  </ul>
+<section class="teaser">
+  <div class="head"><h2>Запчастини за розділами</h2><a class="btn" href="#katalog">Увесь каталог</a></div>
+  <div class="tiles" id="tiles"></div>
 </section>
 
 <section class="contacts" id="contacts">
@@ -91,9 +86,34 @@
     <a class="tel" href="tel:+380669595656">+380 66 959 56 56</a>
     <a class="tel" href="tel:+380987040864">+380 98 704 08 64</a>
     <a class="mail" href="mailto:helpservislubny@ukr.net">helpservislubny@ukr.net</a>
-    <p class="tip">Щоб розмова була швидшою, підготуйте модель машини та опис несправності.</p>
+    <p>Щоб розмова була швидшою, підготуйте модель машини та опис несправності.</p>
   </div>
 </section>
+</main>
+
+<main id="catalog" hidden>
+  <div class="cathead">
+    <h1>Каталог запчастин</h1>
+    <p>Позначте потрібні деталі й надішліть нам список. Наявність і ціну для вашої моделі підкажемо телефоном.</p>
+  </div>
+  <div class="tools">
+    <label class="search" for="q"><span>Пошук</span><input id="q" type="search" placeholder="Наприклад, фільтр" autocomplete="off"></label>
+    <div class="chips" id="sections" role="group" aria-label="Розділ"></div>
+    <div class="chips kind" id="kinds" role="group" aria-label="Призначення"></div>
+  </div>
+  <p class="count" id="count" role="status"></p>
+  <ul class="grid" id="grid"></ul>
+  <div class="none" id="none" hidden><p>За цими умовами нічого не знайшли. Зателефонуйте, і ми підкажемо, чи можна знайти деталь.</p><button class="btn" id="reset" type="button">Скинути фільтри</button></div>
+  <details class="credits"><summary>Про фото в каталозі</summary>
+    <p>Фото показують тип деталі, а деталь для вашої машини може мати інший вигляд. Знімки нижче надали автори за ліцензією <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>. Ми кадрували їх і приглушили кольори.</p><ul id="credits"></ul></details>
+  <form class="request" id="request" aria-label="Запит на запчастини" hidden>
+    <b id="picked"></b>
+    <label for="brand"><span>Машина</span><select id="brand"><option>Manitou</option><option>JCB</option></select></label>
+    <label for="model"><span>Модель</span><input id="model" autocomplete="off" placeholder="Як на табличці"></label>
+    <a class="btn" id="mail" href="mailto:helpservislubny@ukr.net">Надіслати листом</a>
+    <button class="ghost" id="copy" type="button">Скопіювати</button>
+    <button class="ghost" id="clear" type="button">Очистити</button>
+  </form>
 </main>
 
 <footer>
@@ -104,6 +124,7 @@
   <div><p><b>Ремонт, обслуговування, продаж запчастин</b></p>
   <p>Manitou та JCB є торговими марками їхніх власників. Назви вказано, щоб позначити техніку, з якою працює Help Service.</p></div>
 </footer>
+<script src="parts.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
